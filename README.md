@@ -15,7 +15,7 @@ con perfiles YAML o con opciones de línea de comandos.
 | Página | Carta (o A4), márgenes de 1" |
 | Fuente | Times New Roman 12 (configurable: Calibri 11, Arial 11, Georgia 11…) |
 | Párrafos | Interlineado doble, sin espacio extra, sangría de 0.5" en la primera línea |
-| Títulos | Nivel 1 centrado y negrita · 2 izquierda y negrita · 3 negrita cursiva · 4 y 5 con sangría y punto final |
+| Títulos | Nivel 1 centrado y negrita · 2 izquierda y negrita · 3 negrita cursiva · 4 y 5 en línea con el texto, negrita (el 5 también cursiva) y punto final |
 | Portada | Título en negrita + autor, afiliación, curso, docente y fecha (estudiante) |
 | Título repetido | Se repite en la primera página del cuerpo, centrado y en negrita |
 | Número de página | Arriba a la derecha en todas las páginas; en modo `profesional` lleva además el encabezado corto |
@@ -96,7 +96,6 @@ portada: {activar: false}
 
 ## Limitaciones conocidas
 
-- Los títulos de nivel 4 y 5 quedan en un párrafo aparte (APA los pide en la misma línea que el texto).
 - No convierte mayúsculas/minúsculas de los títulos ni genera citas o referencias.
 - No reformatea notas al pie, ecuaciones ni el formato interno de tablas y figuras de APA (notas, números, títulos en cursiva).
 - Verifica siempre el resultado final en Word antes de entregarlo.

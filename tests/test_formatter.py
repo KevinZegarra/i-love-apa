@@ -58,6 +58,31 @@ def test_titulos_niveles():
     assert h2.alignment == 0 and h2.runs[0].bold is True
 
 
+def test_titulos_nivel_4_y_5_en_linea():
+    d = Document()
+    d.add_paragraph("Mi título de prueba", style="Title")
+    d.add_heading("Nivel cuatro", level=4)
+    d.add_paragraph("Texto que sigue al nivel cuatro.")
+    d.add_heading("Nivel cinco", level=5)
+    d.add_paragraph("Texto que sigue al nivel cinco.")
+    stats = format_document(d, _cfg(portada={"activar": False}))
+    p4 = next(p for p in d.paragraphs if p.text.startswith("Nivel cuatro"))
+    p5 = next(p for p in d.paragraphs if p.text.startswith("Nivel cinco"))
+    # el título y el texto comparten párrafo, con punto y espacio entre ambos
+    assert p4.text == "Nivel cuatro. Texto que sigue al nivel cuatro."
+    assert p5.text == "Nivel cinco. Texto que sigue al nivel cinco."
+    assert all(p.text not in ("Nivel cuatro", "Nivel cinco") for p in d.paragraphs)
+    # nivel 4 en negrita y nivel 5 en negrita cursiva (run-in heading)
+    assert p4.runs[0].bold is True and p4.runs[0].italic is False
+    assert p5.runs[0].bold is True and p5.runs[0].italic is True
+    # el párrafo se comporta como cuerpo: sangría de primera línea e izquierda
+    assert p4.paragraph_format.first_line_indent == Inches(0.5)
+    assert p5.paragraph_format.first_line_indent == Inches(0.5)
+    assert p4.alignment == 0 and p5.alignment == 0
+    assert stats["titulos_nivel_4"] == 1 and stats["titulos_nivel_5"] == 1
+    assert stats["titulos_en_linea"] == 2
+
+
 def test_referencias_sangria_francesa_y_orden():
     d = _doc()
     stats = format_document(d, _cfg(portada={"activar": False}))

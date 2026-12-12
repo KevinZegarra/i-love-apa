@@ -118,6 +118,27 @@ def _remove(p: Paragraph) -> None:
     p._p.getparent().remove(p._p)
 
 
+def _merge_run_in_heading(p: Paragraph, nxt: Paragraph, cfg, *, italic: bool) -> None:
+    """Pasa un título de nivel 4 o 5 al inicio del párrafo siguiente (APA run-in).
+
+    El título queda en negrita (y cursiva el nivel 5), termina en punto y el
+    texto del párrafo continúa en la misma línea.
+    """
+    runs = list(_runs(p))
+    last = next((r for r in reversed(runs) if r.text.strip()), None)
+    if last is not None:
+        text = last.text.rstrip()
+        last.text = text + (" " if text.endswith(".") else ". ")
+    for run in runs:
+        _run_font(run, cfg, bold=True, italic=italic)
+    dest = nxt._p
+    insert_at = 1 if dest.pPr is not None else 0
+    for child in [c for c in p._p if c.tag != qn("w:pPr")]:
+        dest.insert(insert_at, child)
+        insert_at += 1
+    _remove(p)
+
+
 def _fecha(cfg) -> str:
     valor = (cfg["portada"]["fecha"] or "").strip()
     if valor.lower() != "hoy":
@@ -334,7 +355,7 @@ def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
     mode = "body"
     refs: list[Paragraph] = []
 
-    for p, kind, level in items:
+    for idx, (p, kind, level) in enumerate(items):
         text = p.text.strip()
         nt = _norm(text)
         bold = italic = None
@@ -366,10 +387,15 @@ def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
                 _layout(p, align=LEFT, spacing=spacing, keep_next=True)
                 bold, italic = True, True
             else:
-                _layout(p, align=LEFT, left=first_indent, spacing=spacing, keep_next=True)
-                bold, italic = True, level == 5
-                if p.runs and not text.endswith("."):
-                    p.runs[-1].text = p.runs[-1].text.rstrip() + "."
+                # Niveles 4 y 5: APA pide el título en la misma línea que el texto.
+                if idx + 1 < len(items) and items[idx + 1][1] == "body":
+                    _merge_run_in_heading(p, items[idx + 1][0], cfg, italic=level == 5)
+                    stats["titulos_en_linea"] += 1
+                else:
+                    _layout(p, align=LEFT, left=first_indent, spacing=spacing, keep_next=True)
+                    bold, italic = True, level == 5
+                    if p.runs and not text.endswith("."):
+                        p.runs[-1].text = p.runs[-1].text.rstrip() + "."
             stats[f"titulos_nivel_{level}"] += 1
         elif kind == "quote":
             _layout(p, align=LEFT, left=quote_indent, spacing=spacing)
