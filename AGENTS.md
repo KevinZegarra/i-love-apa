@@ -17,6 +17,7 @@ Idioma de la interfaz, comentarios y mensajes: **español**. Los nombres de func
 - `apa7/rotulos.py`: rótulos APA de tablas y figuras (campos `SEQ` y marcadores).
 - `apa7/indices.py`: `detectar_elementos(ruta)` para que la interfaz proponga títulos.
 - `apa7/citas.py`: `analizar_citas(ruta)` para comparar citas y referencias (solo lectura).
+- `apa7/revision.py`: `revisar_documento(ruta, cfg=None)` con advertencias APA 7 (solo lectura).
 - `apa7/cli.py`: argumentos de línea de comandos.
 - `perfiles/*.yaml`: perfiles personalizados. `tests/`: pruebas.
 

@@ -209,6 +209,56 @@ paréntesis que no son citas como "(véase la Figura 1)" o "(n = 30)". La
 comparación normaliza tildes, mayúsculas y "&"/"y"/"and", y usa el primer autor
 más el año. `parrafo` es el número de párrafo del documento (1 = primero).
 
+### Revisión de advertencias APA 7
+
+La interfaz puede revisar el documento y mostrar advertencias sin modificarlo:
+
+```python
+from apa7 import revisar_documento
+
+datos = revisar_documento("mi_trabajo.docx")  # también acepta .md y .txt
+```
+
+Devuelve las advertencias ordenadas (errores, avisos, información) y un resumen:
+
+```python
+{
+    "advertencias": [{
+        "id": "ref_sin_anio",
+        "gravedad": "error",        # error | aviso | info
+        "categoria": "referencias", # referencias | citas | estructura | redaccion
+        "mensaje": "La referencia 2 no tiene año (usa (2021), (s. f.) o (n.d.)).",
+        "ubicacion": "Referencia 2",
+    }],
+    "resumen": {"errores": 1, "avisos": 0, "informativos": 0},
+}
+```
+
+Reglas incluidas:
+
+- **Referencias**: sin año (`ref_sin_anio`), artículo sin DOI ni enlace
+  (`ref_sin_doi`), sin punto final (`ref_sin_punto_final`), lista desordenada
+  (`ref_desordenada`), entrada duplicada (`ref_duplicada`) y año fuera de rango
+  (`ref_anio_invalido`).
+- **Citas**: cita sin referencia (`cita_sin_referencia`) y referencia sin cita
+  (`ref_sin_cita`), usando `analizar_citas`.
+- **Estructura**: falta de resumen o de referencias (`falta_resumen`,
+  `falta_referencias`), longitud del resumen (`resumen_longitud`) y saltos de
+  nivel en los títulos (`titulos_saltados`).
+- **Redacción**: cita larga entre comillas sin bloque (`cita_larga_sin_bloque`),
+  párrafo demasiado largo (`parrafo_muy_largo`), `&` en una cita en español
+  (`ampersand_en_espanol`) y espacios dobles (`espacios_dobles`).
+
+Los umbrales se ajustan en el perfil:
+
+```yaml
+revision:
+  resumen_min_palabras: 150
+  resumen_max_palabras: 250
+  parrafo_max_palabras: 350
+  cita_larga_palabras: 40
+```
+
 ## Cómo preparar tu archivo para mejores resultados
 
 1. Usa los **estilos de Word** (Título 1, Título 2…) en vez de poner negrita a mano.
@@ -264,7 +314,7 @@ listos para pegar. Las reglas del proyecto están en [`AGENTS.md`](AGENTS.md).
 ## Estructura
 
 ```
-apa7/            código (config, convert, formatter, rotulos, indices, citas, cli)
+apa7/            código (config, convert, formatter, rotulos, indices, citas, revision, cli)
 perfiles/        perfiles YAML (estudiante, profesional, calibri_a4)
 ejemplos/        ejemplo.md de prueba
 tests/           pruebas con pytest

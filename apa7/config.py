@@ -57,6 +57,12 @@ DEFAULTS: dict = {
         "titulo_indice_tablas": "Índice de tablas",
         "titulo_indice_figuras": "Índice de figuras",
     },
+    "revision": {
+        "resumen_min_palabras": 150,
+        "resumen_max_palabras": 250,
+        "parrafo_max_palabras": 350,
+        "cita_larga_palabras": 40,
+    },
 }
 
 FUENTES_APA = {
@@ -123,6 +129,24 @@ def validate(cfg: dict) -> None:
         valor = tf.get(clave)
         if not isinstance(valor, str) or not valor.strip():
             raise ValueError(f"tablas_figuras.{clave} no puede estar vacío")
+
+    rev = cfg["revision"]
+    for clave in (
+        "resumen_min_palabras",
+        "resumen_max_palabras",
+        "parrafo_max_palabras",
+        "cita_larga_palabras",
+    ):
+        valor = rev.get(clave)
+        if not isinstance(valor, int) or isinstance(valor, bool):
+            raise ValueError(f"revision.{clave} debe ser un entero")
+        if valor <= 0:
+            raise ValueError(f"revision.{clave} debe ser mayor que cero")
+    if rev["resumen_min_palabras"] >= rev["resumen_max_palabras"]:
+        raise ValueError(
+            "revision.resumen_min_palabras debe ser menor que "
+            "revision.resumen_max_palabras"
+        )
 
 
 def load_config(path: str | Path | None = None, overrides: dict | None = None) -> dict:
