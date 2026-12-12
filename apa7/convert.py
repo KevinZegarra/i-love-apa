@@ -8,6 +8,9 @@ import yaml
 from docx import Document
 
 _INLINE = re.compile(r"(\*\*[^*\n]+\*\*|\*[^*\n]+\*)")
+_SEPARADOR_TABLA = re.compile(
+    r"^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$"
+)
 _FRONT_KEYS = {
     "titulo": ("portada", "titulo"),
     "autor": ("portada", "autor"),
@@ -50,20 +53,52 @@ def front_matter_to_overrides(meta: dict) -> dict:
     return out
 
 
+def _es_fila_tabla(texto: str) -> bool:
+    return len(texto) > 2 and texto.startswith("|") and texto.endswith("|")
+
+
+def _celdas(texto: str) -> list[str]:
+    return [c.strip() for c in texto.strip("|").split("|")]
+
+
 def text_to_document(path: str | Path) -> tuple[Document, dict]:
-    """Devuelve (Document, overrides_de_config) a partir de un .md o .txt."""
+    """Devuelve (Document, overrides_de_config) a partir de un .md o .txt.
+
+    Las tablas Markdown con barras (``| a | b |``) se convierten en tablas de
+    Word; la primera fila es el encabezado y la línea ``|---|---|`` se omite.
+    """
     raw = Path(path).read_text(encoding="utf-8")
     meta, body = _split_front_matter(raw)
     doc = Document()
     buffer: list[str] = []
+    tabla: list[list[str]] = []
 
     def flush() -> None:
         if buffer:
             _add_inline(doc.add_paragraph(), " ".join(s.strip() for s in buffer))
             buffer.clear()
 
+    def flush_tabla() -> None:
+        if not tabla:
+            return
+        columnas = max(len(fila) for fila in tabla)
+        nueva = doc.add_table(rows=len(tabla), cols=columnas)
+        for i, fila in enumerate(tabla):
+            for j in range(columnas):
+                texto = fila[j] if j < len(fila) else ""
+                _add_inline(nueva.cell(i, j).paragraphs[0], texto)
+        tabla.clear()
+
     for line in body.splitlines():
         stripped = line.strip()
+        if _es_fila_tabla(stripped):
+            if tabla and _SEPARADOR_TABLA.match(stripped):
+                continue
+            flush()
+            tabla.append(_celdas(stripped))
+            continue
+        if tabla:
+            flush_tabla()
         if not stripped:
             flush()
             continue
@@ -86,4 +121,5 @@ def text_to_document(path: str | Path) -> tuple[Document, dict]:
         else:
             buffer.append(stripped)
     flush()
+    flush_tabla()
     return doc, front_matter_to_overrides(meta)

@@ -22,8 +22,10 @@ con perfiles YAML o con opciones de línea de comandos.
 | Resumen | Página propia, sin sangría; "Palabras clave" con sangría |
 | Cita en bloque | Estilo "Cita"/"Quote": sangría de 0.5 pulgadas, sin cursiva |
 | Referencias | Página propia, sangría francesa de 0.5", ordenadas alfabéticamente |
-| Tablas | Fuente APA e interlineado sencillo (configurable) |
-| Rótulos de tablas y figuras | "Tabla N" / "Figura N" en negrita y título en cursiva, encima del elemento; numeración con campo `SEQ` y marcador para el futuro índice |
+| Tablas | Fuente APA e interlineado sencillo (configurable); las tablas Markdown con barras también se convierten |
+| Rótulos de tablas y figuras | "Tabla N" / "Figura N" en negrita y título en cursiva, encima del elemento; numeración con campo `SEQ` y marcador para el índice |
+| Índices de tablas y figuras | Página propia, entradas con puntos guía, hipervínculo al rótulo y número de página (`PAGEREF`) |
+| Detección para la interfaz | `detectar_elementos()` propone títulos para tablas y figuras sin modificar el documento |
 | Listas, figuras, leyendas | Fuente, color e interlineado corregidos |
 
 Detecta los títulos por **estilo de Word** (Título, Título 1–5) y también por texto exacto
@@ -132,12 +134,54 @@ en página nueva:
 - Si no hay tablas (o figuras) con rótulo, ese índice no se inserta. Reformatear el mismo
   documento no duplica los índices.
 
+### Detección de tablas y figuras para la interfaz
+
+La interfaz puede pedir una propuesta de títulos antes de formatear, sin modificar el archivo:
+
+```python
+from apa7 import detectar_elementos
+
+datos = detectar_elementos("mi_trabajo.docx")  # también acepta .md y .txt
+```
+
+Devuelve dos listas en orden de aparición:
+
+```python
+{
+    "tablas": [{
+        "numero": 1,
+        "titulo_actual": "",              # título que ya trae el rótulo, si existe
+        "tiene_rotulo": False,            # ¿ya hay un rótulo "Tabla N"/"Figura N"?
+        "primera_fila": ["Edad", "Género"],
+        "sugerencia": "Datos de edad y género",
+    }],
+    "figuras": [{
+        "numero": 1,
+        "titulo_actual": "",
+        "tiene_rotulo": False,
+        "sugerencia": "Modelo de regresión",
+    }],
+}
+```
+
+Las sugerencias son heurísticas (sin IA) y siempre devuelven texto no vacío, con mayúscula
+inicial, el resto en minúscula y 90 caracteres como máximo:
+
+1. El título del rótulo existente, si lo tiene.
+2. El párrafo anterior si es corto (máx. 120 caracteres), no es un título y termina en ":"
+   o empieza con "A continuación", "La siguiente" o "Se presenta".
+3. Tablas: la primera fila, como "Datos de edad, género y ocupación". Figuras: el texto
+   alternativo de la imagen (`wp:docPr descr`) o el párrafo adyacente.
+4. "Tabla N" / "Figura N" como último recurso.
+
 ## Cómo preparar tu archivo para mejores resultados
 
 1. Usa los **estilos de Word** (Título 1, Título 2…) en vez de poner negrita a mano.
 2. Escribe "Resumen" / "Referencias" como título en una línea propia.
 3. Pon las citas largas (40 palabras o más) con el estilo **Cita**.
 4. Una referencia por párrafo; las cursivas del título de la obra se respetan.
+5. En Markdown puedes usar tablas con barras (`| Edad | Género |` y la línea `|---|---|`);
+   se convierten en tablas de Word.
 
 ## Limitaciones conocidas
 
@@ -169,7 +213,7 @@ listos para pegar. Las reglas del proyecto están en [`AGENTS.md`](AGENTS.md).
 ## Estructura
 
 ```
-apa7/            código (config, convert, formatter, cli)
+apa7/            código (config, convert, formatter, rotulos, indices, cli)
 perfiles/        perfiles YAML (estudiante, profesional, calibri_a4)
 ejemplos/        ejemplo.md de prueba
 tests/           pruebas con pytest

@@ -12,8 +12,10 @@ Idioma de la interfaz, comentarios y mensajes: **español**. Los nombres de func
 ## Estructura
 
 - `apa7/config.py`: valores por defecto (`DEFAULTS`), validación y carga de YAML.
-- `apa7/convert.py`: convierte .md/.txt a `Document` (acepta front matter YAML).
+- `apa7/convert.py`: convierte .md/.txt a `Document` (acepta front matter YAML y tablas Markdown con barras).
 - `apa7/formatter.py`: lógica principal de formato (`format_document`, `format_file`).
+- `apa7/rotulos.py`: rótulos APA de tablas y figuras (campos `SEQ` y marcadores).
+- `apa7/indices.py`: `detectar_elementos(ruta)` para que la interfaz proponga títulos.
 - `apa7/cli.py`: argumentos de línea de comandos.
 - `perfiles/*.yaml`: perfiles personalizados. `tests/`: pruebas.
 
@@ -24,7 +26,7 @@ Idioma de la interfaz, comentarios y mensajes: **español**. Los nombres de func
 | **Backend / núcleo** | OpenCode con DeepSeek | `feature/nucleo` | `apa7/`, `perfiles/`, `tests/` | `app.py`, `interfaz/` |
 | **Frontend / interfaz** | Antigravity | `feature/interfaz` | `app.py`, `interfaz/`, `requirements.txt` (solo para añadir la librería de la interfaz) | `apa7/`, `tests/` |
 
-- El frontend **solo** llama a `apa7.formatter.format_file(src, dst, cfg, overrides)` y a `apa7.config.load_config`. Si necesita algo que el núcleo no ofrece, lo anota en `PENDIENTES.md` en lugar de modificar `apa7/`.
+- El frontend **solo** llama a `apa7.formatter.format_file(src, dst, cfg, overrides)`, a `apa7.config.load_config` y a `apa7.detectar_elementos(ruta)` (acepta `.docx`, `.md` y `.txt`; devuelve `{"tablas": [...], "figuras": [...]}` sin modificar el archivo). Si necesita algo que el núcleo no ofrece, lo anota en `PENDIENTES.md` en lugar de modificar `apa7/`.
 - El backend no cambia la firma de `format_file` ni `format_document` sin avisar en `PENDIENTES.md`, porque la interfaz depende de ellas.
 - Cada agente hace commits solo en su rama. Se une todo con `git merge` al final, y los conflictos los resuelve la persona.
 - Si no estás seguro de tu rol, pregunta antes de editar.
@@ -45,7 +47,7 @@ Idioma de la interfaz, comentarios y mensajes: **español**. Los nombres de func
 
 Márgenes 1", fuente según perfil, interlineado doble, sangría 0.5", títulos niveles 1–5,
 portada de estudiante y profesional, número de página, resumen, referencias con sangría francesa,
-orden alfabético, cita en bloque, tablas.
+orden alfabético, cita en bloque, tablas, rótulos e índices de tablas y figuras.
 
 ## Ideas pendientes (en orden de prioridad)
 
