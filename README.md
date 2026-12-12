@@ -22,7 +22,7 @@ con perfiles YAML o con opciones de línea de comandos.
 | Resumen | Página propia, sin sangría; "Palabras clave" con sangría |
 | Cita en bloque | Estilo "Cita"/"Quote": sangría de 0.5 pulgadas, sin cursiva |
 | Referencias | Página propia, sangría francesa de 0.5", ordenadas alfabéticamente |
-| Tablas | Fuente APA e interlineado sencillo (configurable); las tablas Markdown con barras también se convierten |
+| Tablas | Fuente APA, interlineado sencillo y bordes horizontales (arriba, bajo el encabezado y abajo, sin verticales); las tablas Markdown con barras también se convierten |
 | Rótulos de tablas y figuras | "Tabla N" / "Figura N" en negrita y título en cursiva, encima del elemento; numeración con campo `SEQ` y marcador para el índice |
 | Índices de tablas y figuras | Página propia, entradas con puntos guía, hipervínculo al rótulo y número de página (`PAGEREF`) |
 | Detección para la interfaz | `detectar_elementos()` propone títulos para tablas y figuras sin modificar el documento |

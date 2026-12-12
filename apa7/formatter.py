@@ -120,6 +120,78 @@ def _remove(p: Paragraph) -> None:
     p._p.getparent().remove(p._p)
 
 
+# --------------------------------------------------------------------------- tablas APA
+_ORDEN_TBLPR = (
+    "tblStyle", "tblpPr", "tblOverlap", "bidiVisual", "tblStyleRowBandSize",
+    "tblStyleColBandSize", "tblW", "jc", "tblCellSpacing", "tblInd",
+    "tblBorders", "shd", "tblLayout", "tblCellMar", "tblLook",
+    "tblCaption", "tblDescription", "tblPrChange",
+)
+_ORDEN_TCPR = (
+    "cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge", "tcBorders", "shd",
+    "noWrap", "tcMar", "textDirection", "tcFitText", "vAlign", "hideMark",
+    "headers", "cellIns", "cellDel", "cellMerge", "tcPrChange",
+)
+
+
+def _insertar_ordenado(parent, elemento, orden) -> None:
+    """Inserta ``elemento`` respetando el orden de hijos del esquema OOXML."""
+    nombre = elemento.tag.split("}")[-1]
+    posicion = orden.index(nombre) if nombre in orden else len(orden)
+    for hijo in parent:
+        hijo_nombre = hijo.tag.split("}")[-1]
+        if hijo_nombre in orden and orden.index(hijo_nombre) > posicion:
+            hijo.addprevious(elemento)
+            return
+    parent.append(elemento)
+
+
+def _borde(tag: str, visible: bool):
+    borde = OxmlElement(f"w:{tag}")
+    borde.set(qn("w:val"), "single" if visible else "none")
+    borde.set(qn("w:sz"), "8" if visible else "0")
+    borde.set(qn("w:space"), "0")
+    borde.set(qn("w:color"), "000000" if visible else "auto")
+    return borde
+
+
+def _bordes_tabla_apa(tabla) -> None:
+    """Bordes APA: arriba, bajo el encabezado y abajo; sin verticales ni interiores.
+
+    ``w:tblBorders`` apaga todos los bordes heredados del estilo y dibuja las
+    líneas superior e inferior de la tabla; ``w:tcBorders`` añade la línea bajo
+    la primera fila (encabezado). Es idempotente: reconstruye ambos bloques.
+    """
+    tbl = tabla._tbl
+    tblPr = tbl.tblPr
+    if tblPr is None:
+        tblPr = OxmlElement("w:tblPr")
+        tbl.insert(0, tblPr)
+    for viejo in tblPr.findall(qn("w:tblBorders")):
+        tblPr.remove(viejo)
+    bordes = OxmlElement("w:tblBorders")
+    for tag, visible in (("top", True), ("left", False), ("bottom", True),
+                         ("right", False), ("insideH", False), ("insideV", False)):
+        bordes.append(_borde(tag, visible))
+    _insertar_ordenado(tblPr, bordes, _ORDEN_TBLPR)
+
+    filas = list(tabla.rows)
+    vistos: set[int] = set()
+    for i, fila in enumerate(filas):
+        for celda in fila.cells:
+            tc = celda._tc
+            if id(tc) in vistos:  # celdas combinadas: se procesan una sola vez
+                continue
+            vistos.add(id(tc))
+            tcPr = tc.get_or_add_tcPr()
+            for viejo in tcPr.findall(qn("w:tcBorders")):
+                tcPr.remove(viejo)
+            if i == 0 and len(filas) > 1:
+                encabezado = OxmlElement("w:tcBorders")
+                encabezado.append(_borde("bottom", True))
+                _insertar_ordenado(tcPr, encabezado, _ORDEN_TCPR)
+
+
 def _merge_run_in_heading(p: Paragraph, nxt: Paragraph, cfg, *, italic: bool) -> None:
     """Pasa un título de nivel 4 o 5 al inicio del párrafo siguiente (APA run-in).
 
@@ -575,10 +647,14 @@ def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
     # ---- tablas
     for table in doc.tables:
         stats["tablas"] += 1
+        _bordes_tabla_apa(table)
         for row in table.rows:
             for cell in row.cells:
                 for cp in cell.paragraphs:
                     pf = cp.paragraph_format
+                    pf.alignment = LEFT
+                    pf.left_indent = Inches(0)
+                    pf.right_indent = Inches(0)
                     pf.first_line_indent = Inches(0)
                     pf.line_spacing = cfg["tablas"]["interlineado"]
                     pf.space_before = Pt(0)
