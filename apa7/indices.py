@@ -20,7 +20,34 @@ from .rotulos import _leer_rotulo, _marcador
 
 MAX_SUGERENCIA = 90
 MAX_INTRO = 120
-_INICIOS_INTRO = ("a continuacion", "la siguiente", "se presenta")
+_INICIOS_INTRO = (
+    "a continuacion",
+    "la siguiente",
+    "se presenta",
+    "en la tabla se observa",
+    "en la figura se observa",
+)
+_PREFIJOS_INTRO = (
+    re.compile(r"^a\s+continuaci[óo]n,?\s+se\s+presenta(?:n)?\b\s*", re.IGNORECASE),
+    re.compile(
+        r"^la\s+siguiente\s+(?:tabla|figura)\s+(?:muestra|presenta)(?:n)?\b\s*",
+        re.IGNORECASE,
+    ),
+    re.compile(r"^se\s+presenta(?:n)?\b\s*", re.IGNORECASE),
+    re.compile(
+        r"^en\s+la\s+(?:tabla|figura)\s+se\s+observa(?:n)?\b\s*",
+        re.IGNORECASE,
+    ),
+)
+_ARTICULO_INICIAL = re.compile(
+    r"^(?:el|la|los|las|un|una|unos|unas)\s+", re.IGNORECASE
+)
+_SIGUIENTE_INICIAL = (
+    "la siguiente",
+    "el siguiente",
+    "los siguientes",
+    "las siguientes",
+)
 
 _TITULO_STYLE = re.compile(r"^(heading|título|titulo|encabezado)\s*\d$")
 
@@ -113,6 +140,19 @@ def _parrafo_vecino(elemento, parent, *, atras: bool) -> Paragraph | None:
     return None
 
 
+def _quitar_intro(texto: str) -> str:
+    """Quita la frase que introduce el elemento y un artículo inicial sobrante."""
+    for patron in _PREFIJOS_INTRO:
+        recortado = patron.sub("", texto, count=1)
+        if recortado != texto:
+            texto = recortado
+            break
+    texto = texto.strip()
+    if texto and not _clave(texto).startswith(_SIGUIENTE_INICIAL):
+        texto = _ARTICULO_INICIAL.sub("", texto, count=1).strip()
+    return texto
+
+
 def _candidato_intro(p: Paragraph | None) -> str:
     """Regla 2: párrafo corto que introduce el elemento."""
     if p is None or _es_titulo(p):
@@ -121,7 +161,7 @@ def _candidato_intro(p: Paragraph | None) -> str:
     if not texto or len(texto) > MAX_INTRO:
         return ""
     if texto.endswith(":") or _clave(texto).startswith(_INICIOS_INTRO):
-        return _sugerencia(texto)
+        return _sugerencia(_quitar_intro(texto))
     return ""
 
 

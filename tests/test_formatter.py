@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Inches
 from docx.oxml.ns import qn
 
@@ -191,6 +192,59 @@ def test_tablas_fuente():
     run = t.cell(0, 0).paragraphs[0].runs[0]
     assert run.font.name == "Times New Roman"
     assert t.cell(0, 0).paragraphs[0].paragraph_format.line_spacing == 1.0
+
+
+def _bordes_celda(celda):
+    tcPr = celda._tc.tcPr
+    bordes = tcPr.find(qn("w:tcBorders")) if tcPr is not None else None
+    if bordes is None:
+        return None
+    return {b.tag.split("}")[-1]: b.get(qn("w:val")) for b in bordes}
+
+
+def test_tabla_bordes_apa_y_sin_sangria():
+    d = _doc()
+    table = d.add_table(rows=3, cols=2)
+    for i in range(3):
+        for j in range(2):
+            table.cell(i, j).text = f"C{i}{j}"
+    cfg = _cfg(portada={"activar": False}, tablas_figuras={"rotulos": False})
+    format_document(d, cfg)
+    table = d.tables[0]
+
+    tbl_borders = table._tbl.tblPr.find(qn("w:tblBorders"))
+    assert tbl_borders is not None
+    valores = {b.tag.split("}")[-1]: b.get(qn("w:val")) for b in tbl_borders}
+    assert valores == {
+        "top": "single",
+        "bottom": "single",
+        "left": "none",
+        "right": "none",
+        "insideH": "none",
+        "insideV": "none",
+    }
+
+    # Encabezado: solo la línea inferior. Las demás filas no llevan bordes
+    # propios (la última la cierra el borde inferior de la tabla).
+    assert _bordes_celda(table.rows[0].cells[0]) == {"bottom": "single"}
+    assert _bordes_celda(table.rows[1].cells[0]) is None
+    assert _bordes_celda(table.rows[2].cells[0]) is None
+
+    for fila in table.rows:
+        for celda in fila.cells:
+            for p in celda.paragraphs:
+                pf = p.paragraph_format
+                assert pf.alignment == WD_ALIGN_PARAGRAPH.LEFT
+                assert pf.left_indent == Inches(0)
+                assert pf.right_indent == Inches(0)
+                assert pf.first_line_indent == Inches(0)
+
+    # Idempotente: la segunda pasada reconstruye los bordes sin duplicarlos.
+    format_document(d, cfg)
+    table = d.tables[0]
+    assert len(table._tbl.tblPr.findall(qn("w:tblBorders"))) == 1
+    assert _bordes_celda(table.rows[0].cells[0]) == {"bottom": "single"}
+    assert _bordes_celda(table.rows[1].cells[0]) is None
 
 
 def test_cita_en_bloque_sin_cursiva(tmp_path):
