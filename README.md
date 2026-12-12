@@ -191,6 +191,22 @@ inicial, el resto en minúscula y 90 caracteres como máximo:
   puede aparecer un aviso para actualizar campos (o usa **Actualizar todo** en LibreOffice).
 - Verifica siempre el resultado final en Word antes de entregarlo.
 
+## Interfaz web (Streamlit)
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+- Seis herramientas (formato completo, sin portada, estudiante/profesional, Markdown a Word,
+  personalizar, exportar a PDF) y una guía rápida.
+- **Vista previa en vivo** del documento: necesita [LibreOffice](https://www.libreoffice.org/)
+  instalado. Sin él, la app funciona igual pero sin vista previa ni PDF.
+- **Tablas y figuras:** detecta las del documento, propone un nombre para cada una (puedes
+  corregirlo o escribirlo tú) y genera los rótulos APA y los índices navegables.
+- La app usa un tema claro fijo (`.streamlit/config.toml`).
+
+
 ## Pruebas
 
 ```bash

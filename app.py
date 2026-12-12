@@ -10,6 +10,7 @@ from apa7.config import FUENTES_APA
 from interfaz.estilos import inyectar_estilos
 from interfaz.helpers import (
     build_overrides,
+    detectar_bytes,
     find_libreoffice,
     format_stats_rows,
     format_uploaded_bytes,
@@ -241,6 +242,69 @@ def _panel_vista_previa(h: Herramienta, archivo, res, hay_lo: bool, en_vivo: boo
         st.image(paginas[int(pagina) - 1], use_container_width=True)
 
 
+@st.cache_data(show_spinner=False, max_entries=16)
+def _detectar_cache(nombre: str, datos: bytes) -> dict:
+    return detectar_bytes(nombre, datos)
+
+
+def _panel_tablas_figuras(h: Herramienta, archivo) -> dict | None:
+    """Bloque «Tablas y figuras»: rótulos, índices y nombres (a mano o sugeridos)."""
+    if archivo is None:
+        return None
+    try:
+        det = _detectar_cache(archivo.name, archivo.getvalue())
+    except Exception as exc:  # noqa: BLE001
+        st.caption(f"No se pudieron detectar tablas y figuras ({exc}).")
+        return None
+    tablas, figuras = det.get("tablas", []), det.get("figuras", [])
+    st.divider()
+    st.markdown("**Tablas y figuras**")
+    if not tablas and not figuras:
+        st.caption("No se encontraron tablas ni figuras en el documento.")
+        return None
+
+    base = f"tf|{h.id}|{archivo.file_id}"
+    tf: dict = {"rotulos": st.checkbox(
+        "Ponerles rótulo APA (Tabla 1, Figura 1…)", value=True, key=f"{base}|rot",
+        help="«Tabla 1» en negrita y el título en cursiva, encima de cada tabla o figura.")}
+    c1, c2 = st.columns(2)
+    if tablas:
+        with c1:
+            tf["indice_tablas"] = st.checkbox("Índice de tablas", value=False, key=f"{base}|it")
+    if figuras:
+        with c2:
+            tf["indice_figuras"] = st.checkbox("Índice de figuras", value=False, key=f"{base}|if")
+    if tf.get("indice_tablas") or tf.get("indice_figuras"):
+        st.caption("Los índices llevan enlaces. Si Word pregunta si actualizar los campos "
+                   "al abrir el archivo, di que sí: así calcula los números de página.")
+
+    modo = st.radio(
+        "Nombres de tablas y figuras", ["auto", "manual"], horizontal=True, key=f"{base}|modo",
+        format_func=lambda v: "Sugeridos (puedes corregirlos)" if v == "auto" else "Los escribo yo",
+    )
+    titulos: dict[str, dict[str, str]] = {"titulos_tablas": {}, "titulos_figuras": {}}
+    grupos = (("Tabla", tablas, "titulos_tablas", "t"), ("Figura", figuras, "titulos_figuras", "f"))
+    for etiqueta, items, clave, pref in grupos:
+        for el in items:
+            n = el["numero"]
+            inicial = (el.get("titulo_actual") or "").strip()
+            if not inicial and modo == "auto":
+                inicial = (el.get("sugerencia") or "").strip()
+            if inicial.lower() == f"{etiqueta} {n}".lower():
+                inicial = ""
+            ayuda = None
+            if pref == "t" and el.get("primera_fila"):
+                ayuda = "Columnas: " + " · ".join(str(c) for c in el["primera_fila"] if c)
+            texto = st.text_input(
+                f"{etiqueta} {n}", value=inicial, help=ayuda, placeholder="Título (opcional)",
+                key=f"{base}|{modo}|{pref}{n}",
+            )
+            if texto.strip():
+                titulos[clave][str(n)] = texto.strip()
+    tf.update(titulos)
+    return tf
+
+
 def pantalla_herramienta(h: Herramienta) -> None:
     st.button("← Volver al inicio", key="volver", on_click=ir, args=("inicio",))
     st.markdown(
@@ -301,6 +365,7 @@ def pantalla_herramienta(h: Herramienta) -> None:
             if "encabezado" in h.secciones or "tipo" in h.secciones:
                 if tipo == "profesional" or "encabezado" in h.secciones:
                     _opciones_encabezado(k, cfg, valores)
+            tf = _panel_tablas_figuras(h, archivo)
 
         en_vivo = st.toggle(
             "Vista previa en vivo", value=hay_lo, disabled=not hay_lo, key=f"vivo_{h.id}",
@@ -311,7 +376,10 @@ def pantalla_herramienta(h: Herramienta) -> None:
                             use_container_width=True, key=f"go_{h.id}")
 
         if archivo is not None and (en_vivo or pulsado):
-            overrides = build_overrides(valores, cfg, h.forzar)
+            forzados = dict(h.forzar)
+            if tf:
+                forzados["tablas_figuras"] = tf
+            overrides = build_overrides(valores, cfg, forzados)
             a_pdf = hay_lo and (en_vivo or h.salida_pdf)
             try:
                 with st.spinner("Aplicando formato APA 7…"):

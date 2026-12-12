@@ -11,6 +11,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from apa7 import detectar_elementos
 from apa7.config import load_config
 from apa7.formatter import format_file
 
@@ -32,6 +33,9 @@ STAT_LABELS = {
     "referencias_ordenadas": "Referencias ordenadas",
     "tablas": "Tablas formateadas",
     "titulos_en_linea": "Títulos 4 y 5 en línea con el texto",
+    "rotulos_tablas": "Rótulos de tabla",
+    "rotulos_figuras": "Rótulos de figura",
+    "indices_generados": "Índices generados",
 }
 
 _RUTAS_LIBREOFFICE_WINDOWS = (
@@ -183,3 +187,13 @@ def pdf_a_imagenes(pdf: bytes, escala: float = 1.5) -> list[bytes]:
     finally:
         documento.close()
     return paginas
+
+
+# --------------------------------------------------------------------------- tablas y figuras
+def detectar_bytes(file_name: str, file_bytes: bytes) -> dict:
+    """Lista las tablas y figuras de un archivo subido usando `apa7.detectar_elementos`."""
+    safe_name = Path(file_name).name
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        src = Path(tmp_dir) / safe_name
+        src.write_bytes(file_bytes)
+        return detectar_elementos(src)
