@@ -1,0 +1,24 @@
+# Perfil: trabajo de estudiante (APA 7). Copia este archivo y cámbialo a tu gusto.
+# Todo lo que no escribas aquí toma el valor por defecto (ver apa7/config.py).
+tipo_documento: estudiante
+idioma: es
+
+fuente:
+  nombre: Times New Roman   # Times New Roman 12 | Calibri 11 | Arial 11 | Georgia 11
+  tamano: 12
+
+pagina:
+  tamano: carta             # carta | a4
+  margenes_pulgadas: 1.0
+
+portada:
+  activar: true
+  titulo: ""                # vacío = se toma del párrafo con estilo "Título"
+  autor: "Tu Nombre Completo"
+  afiliacion: "Universidad Tecnológica del Perú\nFacultad de Ingeniería"
+  curso: "Nombre del curso"
+  docente: "Nombre del docente"
+  fecha: "hoy"              # o un texto: "15 de diciembre de 2026"
+
+referencias:
+  ordenar_alfabeticamente: true

@@ -1,0 +1,16 @@
+# Ejemplo de personalización: Calibri 11, papel A4, texto justificado y sin portada.
+tipo_documento: estudiante
+
+fuente:
+  nombre: Calibri
+  tamano: 11
+
+pagina:
+  tamano: a4
+  margenes_pulgadas: 1.0
+
+parrafo:
+  justificado: true
+
+portada:
+  activar: false

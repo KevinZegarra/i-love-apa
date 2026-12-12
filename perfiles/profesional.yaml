@@ -1,0 +1,16 @@
+# Perfil: artículo / documento profesional (con encabezado corto en mayúsculas).
+tipo_documento: profesional
+idioma: es
+
+fuente:
+  nombre: Times New Roman
+  tamano: 12
+
+portada:
+  activar: true
+  autor: "Nombre Apellido"
+  afiliacion: "Universidad / Institución, Ciudad, País"
+
+encabezado:
+  numero_pagina: true
+  titulo_corto: ""          # máx. 50 caracteres; vacío = se usa el título en mayúsculas

@@ -1,0 +1,132 @@
+# I Love APA
+
+**Formateador APA 7 automático** para documentos de Word.
+
+> Herramienta independiente, no afiliada a la American Psychological Association ni a iLovePDF.
+
+Convierte documentos **.docx**, **.md** o **.txt** a formato **APA 7** y deja el resultado en un `.docx`
+(opcionalmente también en PDF). Funciona con valores automáticos y es totalmente personalizable
+con perfiles YAML o con opciones de línea de comandos.
+
+## Qué aplica automáticamente
+
+| Elemento | Resultado |
+|---|---|
+| Página | Carta (o A4), márgenes de 1" |
+| Fuente | Times New Roman 12 (configurable: Calibri 11, Arial 11, Georgia 11…) |
+| Párrafos | Interlineado doble, sin espacio extra, sangría de 0.5" en la primera línea |
+| Títulos | Nivel 1 centrado y negrita · 2 izquierda y negrita · 3 negrita cursiva · 4 y 5 con sangría y punto final |
+| Portada | Título en negrita + autor, afiliación, curso, docente y fecha (estudiante) |
+| Título repetido | Se repite en la primera página del cuerpo, centrado y en negrita |
+| Número de página | Arriba a la derecha en todas las páginas; en modo `profesional` lleva además el encabezado corto |
+| Resumen | Página propia, sin sangría; "Palabras clave" con sangría |
+| Cita en bloque | Estilo "Cita"/"Quote": sangría de 0.5 pulgadas, sin cursiva |
+| Referencias | Página propia, sangría francesa de 0.5", ordenadas alfabéticamente |
+| Tablas | Fuente APA e interlineado sencillo (configurable) |
+| Listas, figuras, leyendas | Fuente, color e interlineado corregidos |
+
+Detecta los títulos por **estilo de Word** (Título, Título 1–5) y también por texto exacto
+para "Resumen", "Abstract", "Referencias", "Bibliografía" y "References".
+
+## Instalación
+
+Requiere Python 3.10 o superior.
+
+```bash
+python -m venv .venv
+# Windows:  .venv\Scripts\activate        Linux/Mac:  source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+## Uso rápido
+
+```bash
+# 1) Automático (portada con el título del documento y fecha vacía)
+python -m apa7 mi_trabajo.docx
+
+# 2) Con perfil personalizado
+python -m apa7 mi_trabajo.docx -c perfiles/estudiante.yaml
+
+# 3) Con datos por línea de comandos
+python -m apa7 mi_trabajo.docx --autor "Kevin Zegarra" --afiliacion "UTP" \
+    --curso "Ética Profesional" --docente "Mg. Apellido" --fecha hoy
+
+# 4) Desde Markdown con datos en el encabezado (ver ejemplos/ejemplo.md) y PDF
+python -m apa7 ejemplos/ejemplo.md -c perfiles/estudiante.yaml --pdf
+
+# 5) Carpeta completa
+python -m apa7 mis_trabajos/ -o salida/
+```
+
+La salida se guarda junto al original como `<nombre>_APA7.docx` (o en la carpeta que indiques con `-o`).
+
+### Opciones principales
+
+| Opción | Para qué sirve |
+|---|---|
+| `-c perfil.yaml` | Carga un perfil (ver `perfiles/`) |
+| `--tipo estudiante\|profesional` | Con o sin encabezado corto |
+| `--titulo --autor --afiliacion --curso --docente --fecha` | Datos de la portada (`--fecha hoy` pone la fecha actual) |
+| `--fuente "Calibri"` | Cambia la fuente y ajusta el tamaño APA correspondiente |
+| `--tamano 11`, `--interlineado 1.5` | Ajustes manuales |
+| `--a4`, `--justificado` | Papel A4 / texto justificado |
+| `--sin-portada`, `--sin-ordenar` | Desactivan portada u orden de referencias |
+| `--pdf` | Exporta también PDF (necesita LibreOffice instalado) |
+
+Prioridad de configuración: **valores por defecto < perfil YAML < datos del .md < línea de comandos**.
+
+## Personalizar
+
+Copia un archivo de `perfiles/`, edítalo y úsalo con `-c`. Todas las claves disponibles
+están en `apa7/config.py` (diccionario `DEFAULTS`). Ejemplos de cosas que puedes cambiar:
+
+```yaml
+fuente: {nombre: Arial, tamano: 11}
+parrafo: {interlineado: 1.5, justificado: true}
+referencias: {ordenar_alfabeticamente: false}
+portada: {activar: false}
+```
+
+## Cómo preparar tu archivo para mejores resultados
+
+1. Usa los **estilos de Word** (Título 1, Título 2…) en vez de poner negrita a mano.
+2. Escribe "Resumen" / "Referencias" como título en una línea propia.
+3. Pon las citas largas (40 palabras o más) con el estilo **Cita**.
+4. Una referencia por párrafo; las cursivas del título de la obra se respetan.
+
+## Limitaciones conocidas
+
+- Los títulos de nivel 4 y 5 quedan en un párrafo aparte (APA los pide en la misma línea que el texto).
+- No convierte mayúsculas/minúsculas de los títulos ni genera citas o referencias.
+- No reformatea notas al pie, ecuaciones ni el formato interno de tablas y figuras de APA (notas, números, títulos en cursiva).
+- Verifica siempre el resultado final en Word antes de entregarlo.
+
+## Pruebas
+
+```bash
+python -m pytest -q
+```
+
+## Subir cambios a GitHub (repositorio: KevinZegarra/i-love-apa)
+
+```bash
+git add .
+git commit -m "Describe tu cambio"
+git push
+```
+
+## Trabajar el proyecto con IA (OpenCode, Antigravity)
+
+Lee [`INSTRUCCIONES_IA.md`](INSTRUCCIONES_IA.md): contiene los pasos de configuración y los prompts
+listos para pegar. Las reglas del proyecto están en [`AGENTS.md`](AGENTS.md).
+
+## Estructura
+
+```
+apa7/            código (config, convert, formatter, cli)
+perfiles/        perfiles YAML (estudiante, profesional, calibri_a4)
+ejemplos/        ejemplo.md de prueba
+tests/           pruebas con pytest
+AGENTS.md        reglas para agentes de IA
+INSTRUCCIONES_IA.md   guía para OpenCode / Antigravity
+```

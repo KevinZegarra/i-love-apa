@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*_APA7.docx
+*_APA7.pdf
+salida/
+.DS_Store
+~$*

@@ -1,0 +1,465 @@
+"""Aplica formato APA 7 a un documento de Word (python-docx).
+
+Flujo: configurar página y estilos -> clasificar párrafos -> formatear cada tipo
+-> ordenar referencias -> tablas -> encabezado con número de página -> portada.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import re
+import unicodedata
+from collections import Counter
+from pathlib import Path
+
+from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Inches, Pt, RGBColor
+from docx.text.paragraph import Paragraph
+from docx.text.run import Run
+
+from .config import deep_merge, load_config
+from .convert import text_to_document
+
+MARKER = "apa7-formatter"
+BLACK = RGBColor(0, 0, 0)
+PAGE_SIZES = {
+    "carta": (Inches(8.5), Inches(11)),
+    "a4": (Inches(8.27), Inches(11.69)),
+}
+MESES_ES = [
+    "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+    "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+]
+MESES_EN = [
+    "January", "February", "March", "April", "May", "June", "July",
+    "August", "September", "October", "November", "December",
+]
+LEFT, CENTER, JUSTIFY = (
+    WD_ALIGN_PARAGRAPH.LEFT,
+    WD_ALIGN_PARAGRAPH.CENTER,
+    WD_ALIGN_PARAGRAPH.JUSTIFY,
+)
+
+
+# --------------------------------------------------------------------------- utilidades
+def _norm(text: str) -> str:
+    """Minúsculas, sin tildes ni signos: para comparar títulos y ordenar."""
+    t = unicodedata.normalize("NFKD", text)
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return re.sub(r"[^\w\s]", "", t).casefold().strip()
+
+
+def _fix_rfonts(rfonts, name: str) -> None:
+    for attr in ("ascii", "hAnsi", "eastAsia", "cs"):
+        rfonts.set(qn(f"w:{attr}"), name)
+    for attr in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"):
+        rfonts.attrib.pop(qn(f"w:{attr}"), None)
+
+
+def _style_font(style, cfg, *, bold=None, italic=None) -> None:
+    style.font.name = cfg["fuente"]["nombre"]
+    _fix_rfonts(style.element.get_or_add_rPr().get_or_add_rFonts(), cfg["fuente"]["nombre"])
+    style.font.size = Pt(cfg["fuente"]["tamano"])
+    style.font.color.rgb = BLACK
+    if bold is not None:
+        style.font.bold = bold
+    if italic is not None:
+        style.font.italic = italic
+
+
+def _run_font(run: Run, cfg, *, bold=None, italic=None) -> None:
+    run.font.name = cfg["fuente"]["nombre"]
+    _fix_rfonts(run._r.get_or_add_rPr().get_or_add_rFonts(), cfg["fuente"]["nombre"])
+    run.font.size = Pt(cfg["fuente"]["tamano"])
+    run.font.color.rgb = BLACK
+    if bold is not None:
+        run.font.bold = bold
+    if italic is not None:
+        run.font.italic = italic
+
+
+def _runs(p: Paragraph):
+    """Todos los runs, incluidos los que están dentro de hipervínculos."""
+    for r in p._p.iter(qn("w:r")):
+        yield Run(r, p)
+
+
+def _layout(p: Paragraph, *, align, first=0.0, left=0.0, spacing=2.0, keep_next=False,
+            page_break=None) -> None:
+    pf = p.paragraph_format
+    pf.alignment = align
+    pf.left_indent = Inches(left)
+    pf.right_indent = Inches(0)
+    pf.first_line_indent = Inches(first)
+    pf.line_spacing = spacing
+    pf.space_before = Pt(0)
+    pf.space_after = Pt(0)
+    pf.keep_with_next = keep_next
+    pf.widow_control = True
+    if page_break is not None:
+        pf.page_break_before = page_break
+
+
+def _has_drawing(p: Paragraph) -> bool:
+    return bool(p._p.xpath(".//w:drawing | .//w:pict | .//w:object"))
+
+
+def _is_removable_empty(p: Paragraph) -> bool:
+    if p.text.strip():
+        return False
+    return not p._p.xpath(
+        ".//w:br | .//w:drawing | .//w:pict | .//w:object | .//w:sectPr | .//w:fldChar"
+    )
+
+
+def _remove(p: Paragraph) -> None:
+    p._p.getparent().remove(p._p)
+
+
+def _fecha(cfg) -> str:
+    valor = (cfg["portada"]["fecha"] or "").strip()
+    if valor.lower() != "hoy":
+        return valor
+    hoy = dt.date.today()
+    if cfg["idioma"] == "en":
+        return f"{MESES_EN[hoy.month - 1]} {hoy.day}, {hoy.year}"
+    return f"{hoy.day} de {MESES_ES[hoy.month - 1]} de {hoy.year}"
+
+
+# --------------------------------------------------------------------------- página y estilos
+def _setup_pages(doc, cfg) -> None:
+    width, height = PAGE_SIZES[cfg["pagina"]["tamano"]]
+    margin = Inches(cfg["pagina"]["margenes_pulgadas"])
+    for sec in doc.sections:
+        sec.page_width, sec.page_height = width, height
+        sec.left_margin = sec.right_margin = sec.top_margin = sec.bottom_margin = margin
+        sec.header_distance = Inches(0.5)
+        sec.different_first_page_header_footer = False
+
+
+def _setup_styles(doc, cfg) -> None:
+    par = cfg["parrafo"]
+    heading_spec = {1: (True, False), 2: (True, False), 3: (True, True),
+                    4: (True, False), 5: (True, True)}
+    for name in ("Normal", "Quote", "Intense Quote", "Block Text", "Caption",
+                 "List Paragraph", "List Bullet", "List Number", "Header", "Footer"):
+        try:
+            _style_font(doc.styles[name], cfg,
+                        italic=False if name in ("Quote", "Intense Quote", "Block Text") else None)
+        except KeyError:
+            continue
+    try:
+        normal = doc.styles["Normal"].paragraph_format
+        normal.line_spacing = par["interlineado"]
+        normal.space_before = Pt(0)
+        normal.space_after = Pt(0)
+    except KeyError:
+        pass
+    try:
+        _style_font(doc.styles["Title"], cfg, bold=True, italic=False)
+    except KeyError:
+        pass
+    for level, (bold, italic) in heading_spec.items():
+        try:
+            _style_font(doc.styles[f"Heading {level}"], cfg, bold=bold, italic=italic)
+        except KeyError:
+            continue
+
+
+# --------------------------------------------------------------------------- clasificación
+def _classify(p: Paragraph, cfg, special_titles: set[str]) -> tuple[str, int]:
+    name = (p.style.name if p.style is not None else "").strip().lower()
+    text = p.text.strip()
+    if name in ("title", "título", "titulo"):
+        return "title", 0
+    m = re.match(r"^(heading|título|titulo|encabezado)\s*(\d)$", name)
+    if m:
+        return "heading", max(1, min(int(m.group(2)), 5))
+    if name in cfg["cita_en_bloque"]["estilos"]:
+        return "quote", 0
+    if name.startswith("list") or name.startswith("lista"):
+        return "list", 0
+    if name in ("caption", "leyenda", "epígrafe", "epigrafe"):
+        return "caption", 0
+    if text and len(text) <= 60 and _norm(text) in special_titles:
+        return "heading", 1
+    if not text and _has_drawing(p):
+        return "figure", 0
+    return "body", 0
+
+
+# --------------------------------------------------------------------------- encabezado
+def _add_field(paragraph: Paragraph, instr: str, cfg) -> None:
+    def make(kind=None, text=None, instr_text=None):
+        run = paragraph.add_run()
+        _run_font(run, cfg)
+        if kind:
+            el = OxmlElement("w:fldChar")
+            el.set(qn("w:fldCharType"), kind)
+            run._r.append(el)
+        if instr_text:
+            el = OxmlElement("w:instrText")
+            el.set(qn("xml:space"), "preserve")
+            el.text = instr_text
+            run._r.append(el)
+        if text:
+            run.text = text
+
+    make(kind="begin")
+    make(instr_text=f" {instr} ")
+    make(kind="separate")
+    make(text="1")
+    make(kind="end")
+
+
+def _setup_headers(doc, cfg, running_head: str) -> None:
+    profesional = cfg["tipo_documento"] == "profesional"
+    for sec in doc.sections:
+        header = sec.header
+        header.is_linked_to_previous = False
+        for extra in header.paragraphs[1:]:
+            _remove(extra)
+        p = header.paragraphs[0]
+        for child in list(p._p):
+            if child.tag != qn("w:pPr"):
+                p._p.remove(child)
+        if p._p.pPr is not None:
+            old_tabs = p._p.pPr.find(qn("w:tabs"))
+            if old_tabs is not None:
+                p._p.pPr.remove(old_tabs)
+        _layout(p, align=LEFT if profesional else WD_ALIGN_PARAGRAPH.RIGHT, spacing=1.0)
+        if profesional:
+            usable = sec.page_width - sec.left_margin - sec.right_margin
+            p.paragraph_format.tab_stops.add_tab_stop(usable, WD_TAB_ALIGNMENT.RIGHT)
+            run = p.add_run(running_head)
+            _run_font(run, cfg)
+            if cfg["encabezado"]["numero_pagina"]:
+                tab = p.add_run("\t")
+                _run_font(tab, cfg)
+        if cfg["encabezado"]["numero_pagina"]:
+            _add_field(p, "PAGE", cfg)
+
+
+# --------------------------------------------------------------------------- portada
+def _build_title_page(doc, cfg, title: str, anchor: Paragraph | None) -> int:
+    pt = cfg["portada"]
+    lines: list[tuple[str, bool]] = [("", False)] * int(pt["lineas_arriba"])
+    lines.append((title, True))
+    lines.append(("", False))
+    campos = [pt["autor"], pt["afiliacion"]]
+    if cfg["tipo_documento"] == "estudiante":
+        campos += [pt["curso"], pt["docente"], _fecha(cfg)]
+    for campo in campos:
+        for sub in str(campo or "").split("\n"):
+            if sub.strip():
+                lines.append((sub.strip(), False))
+    for text, bold in lines:
+        p = anchor.insert_paragraph_before() if anchor is not None else doc.add_paragraph()
+        if text:
+            run = p.add_run(text)
+            _run_font(run, cfg, bold=bold, italic=False)
+        _layout(p, align=CENTER, spacing=cfg["parrafo"]["interlineado"])
+    return len(lines)
+
+
+# --------------------------------------------------------------------------- principal
+def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
+    """Formatea `doc` (python-docx Document) in situ y devuelve un resumen."""
+    stats: Counter = Counter()
+    already = MARKER in (doc.core_properties.comments or "")
+    abs_titles = {_norm(t) for t in cfg["resumen"]["titulos"]}
+    ref_titles = {_norm(t) for t in cfg["referencias"]["titulos"]}
+    special = abs_titles | ref_titles
+
+    _setup_pages(doc, cfg)
+    _setup_styles(doc, cfg)
+
+    paragraphs = list(doc.paragraphs)
+    if cfg["parrafo"]["eliminar_parrafos_vacios"]:
+        kept = []
+        for p in paragraphs:
+            if _is_removable_empty(p):
+                _remove(p)
+                stats["parrafos_vacios_eliminados"] += 1
+            else:
+                kept.append(p)
+        paragraphs = kept
+
+    items = [(p, *_classify(p, cfg, special)) for p in paragraphs]
+
+    # ---- título y portada
+    title_item = next(((p, k, l) for p, k, l in items if k == "title"), None)
+    title_text = (
+        cfg["portada"]["titulo"].strip()
+        or (title_item[0].text.strip() if title_item else "")
+        or (doc.core_properties.title or "").strip()
+        or nombre
+    )
+    make_title_page = cfg["portada"]["activar"] and not already
+    abstract_idx = next(
+        (i for i, (p, k, _) in enumerate(items)
+         if k == "heading" and _norm(p.text) in abs_titles), None)
+
+    body_start = None
+    if abstract_idx is not None:
+        body_start = next(
+            (p for p, k, _ in items[abstract_idx + 1:] if k == "heading"), None)
+    else:
+        body_start = next((p for p, k, _ in items if k != "title"), None)
+
+    if make_title_page:
+        if title_item:
+            _remove(title_item[0])
+            items = [it for it in items if it[0] is not title_item[0]]
+            if body_start is not None and body_start._p is title_item[0]._p:
+                body_start = None
+        anchor = items[0][0] if items else None
+        _build_title_page(doc, cfg, title_text, anchor)
+        stats["portada"] = 1
+        if body_start is not None:
+            bt = body_start.insert_paragraph_before(title_text)
+            items.insert(next(i for i, it in enumerate(items) if it[0]._p is body_start._p),
+                         (bt, "title", 0))
+            bt.paragraph_format.page_break_before = True
+            stats["titulo_repetido_en_cuerpo"] = 1
+
+    # ---- formateo por tipo
+    spacing = cfg["parrafo"]["interlineado"]
+    first_indent = cfg["parrafo"]["sangria_primera_linea_pulgadas"]
+    body_align = JUSTIFY if cfg["parrafo"]["justificado"] else LEFT
+    hang = cfg["referencias"]["sangria_francesa_pulgadas"]
+    quote_indent = cfg["cita_en_bloque"]["sangria_pulgadas"]
+    mode = "body"
+    refs: list[Paragraph] = []
+
+    for p, kind, level in items:
+        text = p.text.strip()
+        nt = _norm(text)
+        bold = italic = None
+        page_break = None
+
+        if kind == "title":
+            _layout(p, align=CENTER, spacing=spacing, keep_next=True,
+                    page_break=True if p.paragraph_format.page_break_before else None)
+            bold, italic = True, False
+            stats["titulo"] += 1
+        elif kind == "heading":
+            if nt in abs_titles:
+                mode = "abstract"
+                level = 1
+                page_break = cfg["resumen"]["nueva_pagina"] or None
+            elif nt in ref_titles:
+                mode = "references"
+                level = 1
+                page_break = cfg["referencias"]["nueva_pagina"] or None
+            else:
+                mode = "body"
+            if level == 1:
+                _layout(p, align=CENTER, spacing=spacing, keep_next=True, page_break=page_break)
+                bold, italic = True, False
+            elif level == 2:
+                _layout(p, align=LEFT, spacing=spacing, keep_next=True)
+                bold, italic = True, False
+            elif level == 3:
+                _layout(p, align=LEFT, spacing=spacing, keep_next=True)
+                bold, italic = True, True
+            else:
+                _layout(p, align=LEFT, left=first_indent, spacing=spacing, keep_next=True)
+                bold, italic = True, level == 5
+                if p.runs and not text.endswith("."):
+                    p.runs[-1].text = p.runs[-1].text.rstrip() + "."
+            stats[f"titulos_nivel_{level}"] += 1
+        elif kind == "quote":
+            _layout(p, align=LEFT, left=quote_indent, spacing=spacing)
+            italic = False  # APA: la cita en bloque no va en cursiva ni entre comillas
+            stats["citas_en_bloque"] += 1
+        elif kind == "list":
+            pf = p.paragraph_format
+            pf.alignment = LEFT
+            pf.line_spacing = spacing
+            pf.space_before = Pt(0)
+            pf.space_after = Pt(0)
+            stats["listas"] += 1
+        elif kind == "caption":
+            _layout(p, align=LEFT, spacing=spacing, keep_next=True)
+            stats["leyendas"] += 1
+        elif kind == "figure":
+            _layout(p, align=CENTER, spacing=1.0)
+            stats["figuras"] += 1
+        else:  # body
+            if mode == "references":
+                _layout(p, align=LEFT, left=hang, first=-hang, spacing=spacing)
+                refs.append(p)
+                stats["referencias"] += 1
+            elif mode == "abstract":
+                kw = nt.startswith("palabras clave") or nt.startswith("keywords")
+                _layout(p, align=LEFT, first=first_indent if kw else 0.0, spacing=spacing)
+                stats["parrafos_resumen"] += 1
+            else:
+                _layout(p, align=body_align, first=first_indent, spacing=spacing)
+                stats["parrafos"] += 1
+
+        for run in _runs(p):
+            _run_font(run, cfg, bold=bold, italic=italic)
+
+    # ---- orden alfabético de referencias
+    if cfg["referencias"]["ordenar_alfabeticamente"] and len(refs) > 1:
+        parent = refs[0]._p.getparent()
+        index = parent.index(refs[0]._p)
+        ordered = sorted(refs, key=lambda r: _norm(r.text))
+        for r in refs:
+            parent.remove(r._p)
+        for offset, r in enumerate(ordered):
+            parent.insert(index + offset, r._p)
+        stats["referencias_ordenadas"] = len(refs)
+
+    # ---- tablas
+    for table in doc.tables:
+        stats["tablas"] += 1
+        for row in table.rows:
+            for cell in row.cells:
+                for cp in cell.paragraphs:
+                    pf = cp.paragraph_format
+                    pf.first_line_indent = Inches(0)
+                    pf.line_spacing = cfg["tablas"]["interlineado"]
+                    pf.space_before = Pt(0)
+                    pf.space_after = Pt(0)
+                    for run in _runs(cp):
+                        _run_font(run, cfg)
+
+    # ---- encabezado / número de página
+    short = cfg["encabezado"]["titulo_corto"].strip() or title_text.upper()
+    _setup_headers(doc, cfg, short[:50].upper())
+
+    if cfg["portada"]["autor"]:
+        doc.core_properties.author = cfg["portada"]["autor"]
+    doc.core_properties.title = title_text
+    doc.core_properties.comments = f"{MARKER} - APA 7"
+    return dict(stats)
+
+
+def _overrides_from_cli(overrides: dict | None) -> dict:
+    return overrides or {}
+
+
+def format_file(src: str | Path, dst: str | Path, cfg: dict | None = None,
+                overrides: dict | None = None) -> dict:
+    """Lee .docx/.md/.txt, aplica APA 7 y guarda un .docx en `dst`."""
+    src, dst = Path(src), Path(dst)
+    cfg = cfg or load_config()
+    suffix = src.suffix.lower()
+    if suffix == ".docx":
+        doc = Document(str(src))
+        extra: dict = {}
+    elif suffix in (".md", ".txt"):
+        doc, extra = text_to_document(src)
+    else:
+        raise ValueError(f"Formato no soportado: {src.suffix} (usa .docx, .md o .txt)")
+    # prioridad: front matter < opciones de línea de comandos
+    final = deep_merge(deep_merge(cfg, extra), _overrides_from_cli(overrides))
+    stats = format_document(doc, final, nombre=src.stem.replace("_", " "))
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(str(dst))
+    return stats

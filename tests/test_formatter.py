@@ -1,0 +1,161 @@
+from pathlib import Path
+
+import pytest
+from docx import Document
+from docx.shared import Inches
+from docx.oxml.ns import qn
+
+from apa7.config import load_config
+from apa7.formatter import format_document, format_file
+
+EJEMPLO = Path(__file__).resolve().parent.parent / "ejemplos" / "ejemplo.md"
+
+
+def _doc():
+    d = Document()
+    d.add_paragraph("Mi título de prueba", style="Title")
+    d.add_paragraph("", style="Normal")
+    d.add_heading("Introducción", level=1)
+    d.add_paragraph("Texto del cuerpo " * 10)
+    d.add_heading("Método", level=2)
+    d.add_paragraph("Más texto " * 10)
+    d.add_paragraph("Referencias")
+    d.add_paragraph("Zeta, A. (2020). Título Z.")
+    d.add_paragraph("Álvarez, B. (2019). Título A.")
+    d.add_paragraph("Mora, C. (2021). Título M.")
+    return d
+
+
+def _cfg(**over):
+    return load_config(overrides=over or None)
+
+
+def test_fuente_y_interlineado():
+    d = _doc()
+    format_document(d, _cfg(portada={"activar": False}))
+    body = next(p for p in d.paragraphs if p.text.startswith("Texto del cuerpo"))
+    assert body.runs[0].font.name == "Times New Roman"
+    assert body.runs[0].font.size.pt == 12
+    assert body.paragraph_format.line_spacing == 2.0
+    assert body.paragraph_format.first_line_indent == Inches(0.5)
+    assert body.paragraph_format.space_after.pt == 0
+
+
+def test_margenes_carta():
+    d = _doc()
+    format_document(d, _cfg())
+    s = d.sections[0]
+    assert s.left_margin == Inches(1) and s.top_margin == Inches(1)
+    assert s.page_width == Inches(8.5)
+
+
+def test_titulos_niveles():
+    d = _doc()
+    format_document(d, _cfg(portada={"activar": False}))
+    h1 = next(p for p in d.paragraphs if p.text == "Introducción")
+    h2 = next(p for p in d.paragraphs if p.text == "Método")
+    assert h1.alignment == 1 and h1.runs[0].bold is True
+    assert h2.alignment == 0 and h2.runs[0].bold is True
+
+
+def test_referencias_sangria_francesa_y_orden():
+    d = _doc()
+    stats = format_document(d, _cfg(portada={"activar": False}))
+    refs = [p for p in d.paragraphs if "(20" in p.text]
+    assert [p.text.split(",")[0] for p in refs] == ["Álvarez", "Mora", "Zeta"]
+    for p in refs:
+        assert p.paragraph_format.left_indent == Inches(0.5)
+        assert p.paragraph_format.first_line_indent == Inches(-0.5)
+    assert stats["referencias_ordenadas"] == 3
+
+
+def test_encabezado_titulo_se_detecta_por_texto():
+    d = _doc()
+    format_document(d, _cfg(portada={"activar": False}))
+    ref_h = next(p for p in d.paragraphs if p.text == "Referencias")
+    assert ref_h.paragraph_format.page_break_before is True
+    assert ref_h.alignment == 1
+
+
+def test_portada_estudiante():
+    d = _doc()
+    cfg = _cfg(portada={"autor": "Ana Pérez", "curso": "Ética", "fecha": "1 de enero de 2027"})
+    stats = format_document(d, cfg)
+    textos = [p.text for p in d.paragraphs]
+    assert stats["portada"] == 1
+    assert textos.count("Mi título de prueba") == 2  # portada + primera página
+    assert "Ana Pérez" in textos and "Ética" in textos
+    assert textos.index("Ana Pérez") < textos.index("Introducción")
+
+
+def test_numero_de_pagina_en_encabezado():
+    d = _doc()
+    format_document(d, _cfg())
+    xml = d.sections[0].header._element.xml
+    assert "PAGE" in xml
+
+
+def test_running_head_profesional():
+    d = _doc()
+    format_document(d, _cfg(tipo_documento="profesional"))
+    texto = d.sections[0].header.paragraphs[0].text
+    assert "MI TÍTULO DE PRUEBA" in texto
+
+
+def test_personalizado_calibri_a4():
+    d = _doc()
+    cfg = _cfg(fuente={"nombre": "Calibri", "tamano": 11}, pagina={"tamano": "a4"},
+               portada={"activar": False})
+    format_document(d, cfg)
+    body = next(p for p in d.paragraphs if p.text.startswith("Texto del cuerpo"))
+    assert body.runs[0].font.name == "Calibri" and body.runs[0].font.size.pt == 11
+    assert abs(d.sections[0].page_width.inches - 8.27) < 0.01
+
+
+def test_no_duplica_portada_al_reformatear(tmp_path):
+    src = tmp_path / "a.docx"
+    _doc().save(src)
+    out1 = tmp_path / "a_APA7.docx"
+    out2 = tmp_path / "a_APA7_2.docx"
+    format_file(src, out1, _cfg())
+    format_file(out1, out2, _cfg())
+    t1 = [p.text for p in Document(out1).paragraphs]
+    t2 = [p.text for p in Document(out2).paragraphs]
+    assert t1.count("Mi título de prueba") == t2.count("Mi título de prueba") == 2
+
+
+def test_markdown_con_front_matter(tmp_path):
+    out = tmp_path / "salida.docx"
+    stats = format_file(EJEMPLO, out, _cfg())
+    d = Document(out)
+    textos = [p.text for p in d.paragraphs]
+    assert "Kevin Zegarra" in textos
+    assert stats["portada"] == 1 and stats["citas_en_bloque"] == 1
+    refs = [p.text for p in d.paragraphs if p.text.startswith(("American", "Bates", "Zawacki"))]
+    assert refs == sorted(refs)
+    resumen = next(p for p in d.paragraphs if p.text == "Resumen")
+    assert resumen.paragraph_format.page_break_before is True
+
+
+def test_config_invalida():
+    with pytest.raises(ValueError):
+        load_config(overrides={"tipo_documento": "otro"})
+
+
+def test_tablas_fuente():
+    d = _doc()
+    t = d.add_table(rows=1, cols=2)
+    t.cell(0, 0).paragraphs[0].add_run("Dato")
+    format_document(d, _cfg(portada={"activar": False}))
+    run = t.cell(0, 0).paragraphs[0].runs[0]
+    assert run.font.name == "Times New Roman"
+    assert t.cell(0, 0).paragraphs[0].paragraph_format.line_spacing == 1.0
+
+
+def test_cita_en_bloque_sin_cursiva(tmp_path):
+    out = tmp_path / "q.docx"
+    format_file(EJEMPLO, out, _cfg())
+    d = Document(out)
+    q = next(p for p in d.paragraphs if p.text.startswith("La tecnología no reemplaza"))
+    assert q.paragraph_format.left_indent == Inches(0.5)
+    assert all(r.font.italic is False for r in q.runs)
