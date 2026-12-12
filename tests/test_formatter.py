@@ -302,6 +302,86 @@ def test_rotulos_idempotentes():
     assert sum("_apa_tabla_1" in p._p.xml for p in d.paragraphs) == 1
 
 
+def test_indice_tablas_hipervinculos_y_pageref():
+    d = Document()
+    d.add_heading("Introducción", level=1)
+    d.add_paragraph("Texto del cuerpo.")
+    table = d.add_table(rows=1, cols=1)
+    table.cell(0, 0).text = "x"
+    stats = format_document(
+        d,
+        _cfg(portada={"activar": False},
+             tablas_figuras={"indice_tablas": True,
+                             "titulos_tablas": {1: "Resultados"}}),
+    )
+    cuerpo = d.element.body
+    enlaces = cuerpo.xpath('.//w:hyperlink[@w:anchor="_apa_tabla_1"]')
+    assert len(enlaces) == 1
+    assert "Tabla 1 Resultados" in "".join(enlaces[0].itertext())
+    assert cuerpo.xpath('.//w:instrText[contains(text(), "PAGEREF _apa_tabla_1")]')
+    assert "updateFields" in d.settings.element.xml
+    assert stats["indices_generados"] == 1
+
+
+def test_indice_antes_del_primer_titulo_nivel_1():
+    d = Document()
+    d.add_paragraph("Mi título", style="Title")
+    d.add_heading("Resumen", level=1)
+    d.add_paragraph("Resumen breve.")
+    d.add_heading("Introducción", level=1)
+    d.add_paragraph("Texto.")
+    table = d.add_table(rows=1, cols=1)
+    table.cell(0, 0).text = "x"
+    format_document(d, _cfg(tablas_figuras={"indice_tablas": True}))
+    textos = [p.text for p in d.paragraphs]
+    posicion = textos.index("Índice de tablas")
+    assert textos.index("Resumen") < posicion < textos.index("Introducción")
+    assert d.paragraphs[posicion].paragraph_format.page_break_before is True
+    assert d.paragraphs[posicion].alignment == 1  # centrado como nivel 1
+
+
+def test_sin_tablas_no_hay_indice():
+    d = Document()
+    d.add_heading("Introducción", level=1)
+    d.add_paragraph("Texto.")
+    stats = format_document(
+        d, _cfg(portada={"activar": False}, tablas_figuras={"indice_tablas": True}))
+    assert "Índice de tablas" not in [p.text for p in d.paragraphs]
+    assert stats["indices_generados"] == 0
+
+
+def test_indice_figuras_con_imagen(tmp_path):
+    png = tmp_path / "pixel.png"
+    png.write_bytes(_png_1x1())
+    d = Document()
+    d.add_heading("Introducción", level=1)
+    d.add_picture(str(png), width=Inches(1))
+    stats = format_document(
+        d,
+        _cfg(portada={"activar": False},
+             tablas_figuras={"indice_figuras": True,
+                             "titulos_figuras": {1: "Modelo"}}),
+    )
+    cuerpo = d.element.body
+    assert cuerpo.xpath('.//w:hyperlink[@w:anchor="_apa_figura_1"]')
+    assert cuerpo.xpath('.//w:instrText[contains(text(), "PAGEREF _apa_figura_1")]')
+    assert stats["indices_generados"] == 1
+
+
+def test_indices_idempotentes():
+    d = Document()
+    d.add_heading("Introducción", level=1)
+    d.add_paragraph("Texto.")
+    table = d.add_table(rows=1, cols=1)
+    table.cell(0, 0).text = "x"
+    cfg = _cfg(portada={"activar": False}, tablas_figuras={"indice_tablas": True})
+    format_document(d, cfg)
+    format_document(d, cfg)
+    textos = [p.text for p in d.paragraphs]
+    assert textos.count("Índice de tablas") == 1
+    assert len(d.element.body.xpath('.//w:hyperlink[@w:anchor="_apa_tabla_1"]')) == 1
+
+
 def test_config_tablas_figuras_normaliza_y_valida():
     cfg = _cfg(tablas_figuras={"titulos_tablas": {"1": "Uno"}})
     assert cfg["tablas_figuras"]["titulos_tablas"] == {1: "Uno"}

@@ -91,6 +91,10 @@ tablas_figuras:
   titulos_tablas: {1: "Resultados", 2: "Participantes"}
   titulos_figuras: {1: "Modelo propuesto"}
   autonombrar: true
+  indice_tablas: true
+  indice_figuras: true
+  titulo_indice_tablas: "Índice de tablas"
+  titulo_indice_figuras: "Índice de figuras"
 ```
 
 ### Rótulos de tablas y figuras
@@ -111,6 +115,23 @@ El título se toma en este orden:
 
 `rotulos: false` desactiva por completo los rótulos.
 
+### Índices de tablas y figuras
+
+Con `indice_tablas: true` o `indice_figuras: true` se inserta un índice antes del primer
+título de nivel 1 que no sea Resumen/Abstract (o al final de la portada si no hay títulos),
+en página nueva:
+
+- El encabezado usa el texto de `titulo_indice_tablas` / `titulo_indice_figuras` y se
+  formatea como título de nivel 1 (centrado y en negrita).
+- Cada línea muestra "Tabla N" (o "Figura N") con el título del rótulo, puntos guía hasta
+  el margen derecho y el número de página. El texto es un hipervínculo interno al marcador
+  del rótulo y el número es un campo `PAGEREF`, así que se puede hacer clic en Word y en PDF.
+- Se activa `w:updateFields` en el documento para que Word actualice los números de página
+  al abrir el archivo. Si abres el documento en LibreOffice, actualiza los campos con
+  **Herramientas → Actualizar → Actualizar todo**.
+- Si no hay tablas (o figuras) con rótulo, ese índice no se inserta. Reformatear el mismo
+  documento no duplica los índices.
+
 ## Cómo preparar tu archivo para mejores resultados
 
 1. Usa los **estilos de Word** (Título 1, Título 2…) en vez de poner negrita a mano.
@@ -122,6 +143,8 @@ El título se toma en este orden:
 
 - No convierte mayúsculas/minúsculas de los títulos ni genera citas o referencias.
 - No genera las notas de tabla o figura ("Nota.") ni reformatea el interior de tablas, notas al pie o ecuaciones.
+- Los números de página de los índices se calculan en Word/LibreOffice: al abrir el archivo
+  puede aparecer un aviso para actualizar campos (o usa **Actualizar todo** en LibreOffice).
 - Verifica siempre el resultado final en Word antes de entregarlo.
 
 ## Pruebas

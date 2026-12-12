@@ -12,7 +12,8 @@ from collections import Counter
 from pathlib import Path
 
 from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+from docx.enum.style import WD_STYLE_TYPE
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
@@ -203,6 +204,8 @@ def _classify(p: Paragraph, cfg, special_titles: set[str]) -> tuple[str, int]:
         return "quote", 0
     if name.startswith("list") or name.startswith("lista"):
         return "list", 0
+    if name.startswith("toc"):
+        return "indice", 0
     if name in ("caption", "leyenda", "epígrafe", "epigrafe"):
         return "caption", 0
     if text and len(text) <= 60 and _norm(text) in special_titles:
@@ -286,6 +289,121 @@ def _build_title_page(doc, cfg, title: str, anchor: Paragraph | None) -> int:
     return len(lines)
 
 
+# --------------------------------------------------------------------------- índices
+def _etiquetas_con_marcador(doc) -> dict[str, list[tuple[int, str, str]]]:
+    """Rótulos propios del documento: {tipo: [(número, marcador, título), ...]}."""
+    encontrados: dict[str, dict[int, tuple[int, str, str]]] = {"tabla": {}, "figura": {}}
+    for p in doc.paragraphs:
+        for bs in p._p.findall(qn("w:bookmarkStart")):
+            nombre = bs.get(qn("w:name")) or ""
+            m = re.match(r"^_apa_(tabla|figura)_(\d+)", nombre)
+            if not m:
+                continue
+            numero = int(m.group(2))
+            partes = p.text.split("\n", 1)
+            titulo = partes[1].strip() if len(partes) > 1 else ""
+            encontrados[m.group(1)].setdefault(numero, (numero, nombre, titulo))
+    return {tipo: [datos[n] for n in sorted(datos)] for tipo, datos in encontrados.items()}
+
+
+def _ancla_indice(items, abs_titles, body_start, cuerpo_titulo):
+    """Párrafo antes del cual va el índice: primer título de nivel 1 no resumen."""
+    if cuerpo_titulo is not None:
+        return cuerpo_titulo
+    for p, kind, level in items:
+        if kind == "heading" and level == 1 and _norm(p.text) not in abs_titles:
+            return p
+    if body_start is not None:
+        return body_start
+    return items[0][0] if items else None
+
+
+def _hipervinculo(p: Paragraph, marcador: str, texto: str, cfg) -> None:
+    """Añade un hipervínculo interno (w:hyperlink w:anchor) al párrafo."""
+    hl = OxmlElement("w:hyperlink")
+    hl.set(qn("w:anchor"), marcador)
+    run = p.add_run(texto)
+    _run_font(run, cfg)
+    hl.append(run._r)
+    p._p.append(hl)
+
+
+def _activar_update_fields(doc) -> None:
+    """Pide a Word que actualice los campos (PAGEREF) al abrir el documento."""
+    settings = doc.settings.element
+    if settings.find(qn("w:updateFields")) is not None:
+        return
+    el = OxmlElement("w:updateFields")
+    el.set(qn("w:val"), "true")
+    compat = settings.find(qn("w:compat"))
+    if compat is not None:
+        compat.addprevious(el)
+    else:
+        settings.append(el)
+
+
+def _estilo_indice(doc):
+    try:
+        return doc.styles["TOC 1"]
+    except KeyError:
+        return doc.styles.add_style("TOC 1", WD_STYLE_TYPE.PARAGRAPH)
+
+
+def _insertar_indice(doc, cfg, anchor, tipo: str, titulo: str, entradas) -> None:
+    spacing = cfg["parrafo"]["interlineado"]
+    etiqueta = "Tabla" if tipo == "tabla" else "Figura"
+    encabezado = (anchor.insert_paragraph_before(style="Heading 1")
+                  if anchor is not None else doc.add_paragraph(style="Heading 1"))
+    _layout(encabezado, align=CENTER, spacing=spacing, keep_next=True, page_break=True)
+    run = encabezado.add_run(titulo)
+    _run_font(run, cfg, bold=True, italic=False)
+
+    sec = doc.sections[0]
+    usable = sec.page_width - sec.left_margin - sec.right_margin
+    estilo = _estilo_indice(doc)
+    for numero, marcador, titulo_rotulo in entradas:
+        linea = (anchor.insert_paragraph_before(style=estilo)
+                 if anchor is not None else doc.add_paragraph(style=estilo))
+        _layout(linea, align=LEFT, spacing=spacing)
+        linea.paragraph_format.tab_stops.add_tab_stop(
+            usable, WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+        texto = f"{etiqueta} {numero}"
+        if titulo_rotulo:
+            texto += f" {titulo_rotulo}"
+        _hipervinculo(linea, marcador, texto, cfg)
+        tab = linea.add_run()
+        _run_font(tab, cfg)
+        tab.add_tab()
+        _add_field(linea, f"PAGEREF {marcador} \\h", cfg)
+
+
+def _insertar_indices(doc, cfg, items, abs_titles, body_start, cuerpo_titulo) -> int:
+    tf = cfg.get("tablas_figuras") or {}
+    if not (tf.get("indice_tablas") or tf.get("indice_figuras")):
+        return 0
+    etiquetas = _etiquetas_con_marcador(doc)
+    existentes = {_norm(p.text) for p in doc.paragraphs}
+    ancla = _ancla_indice(items, abs_titles, body_start, cuerpo_titulo)
+    generados = 0
+    opciones = ((tf.get("indice_tablas"), "tabla", "titulo_indice_tablas"),
+                (tf.get("indice_figuras"), "figura", "titulo_indice_figuras"))
+    for activo, tipo, clave in opciones:
+        if not activo:
+            continue
+        entradas = etiquetas.get(tipo) or []
+        if not entradas:
+            continue
+        titulo = str(tf.get(clave) or "").strip()
+        if not titulo or _norm(titulo) in existentes:
+            continue
+        _insertar_indice(doc, cfg, ancla, tipo, titulo, entradas)
+        existentes.add(_norm(titulo))
+        generados += 1
+    if generados:
+        _activar_update_fields(doc)
+    return generados
+
+
 # --------------------------------------------------------------------------- principal
 def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
     """Formatea `doc` (python-docx Document) in situ y devuelve un resumen."""
@@ -335,6 +453,7 @@ def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
     else:
         body_start = next((p for p, k, _ in items if k != "title"), None)
 
+    cuerpo_titulo = None
     if make_title_page:
         if title_item:
             _remove(title_item[0])
@@ -349,7 +468,12 @@ def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
             items.insert(next(i for i, it in enumerate(items) if it[0]._p is body_start._p),
                          (bt, "title", 0))
             bt.paragraph_format.page_break_before = True
+            cuerpo_titulo = bt
             stats["titulo_repetido_en_cuerpo"] = 1
+
+    # ---- índices de tablas y figuras
+    stats["indices_generados"] = _insertar_indices(
+        doc, cfg, items, abs_titles, body_start, cuerpo_titulo)
 
     # ---- formateo por tipo
     spacing = cfg["parrafo"]["interlineado"]
@@ -416,6 +540,8 @@ def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
         elif kind == "caption":
             _layout(p, align=LEFT, spacing=spacing, keep_next=True)
             stats["leyendas"] += 1
+        elif kind == "indice":
+            pass  # los índices se formatean al insertarlos; no se re-tocan
         elif kind == "figure":
             _layout(p, align=CENTER, spacing=1.0)
             stats["figuras"] += 1
