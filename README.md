@@ -176,6 +176,39 @@ inicial, el resto en minúscula y 90 caracteres como máximo:
    alternativo de la imagen (`wp:docPr descr`) o el párrafo adyacente.
 4. "Tabla N" / "Figura N" como último recurso.
 
+### Análisis de citas y referencias
+
+La interfaz puede comparar las citas del texto con la lista de referencias sin
+modificar el archivo:
+
+```python
+from apa7 import analizar_citas
+
+datos = analizar_citas("mi_trabajo.docx")  # también acepta .md y .txt
+```
+
+Devuelve:
+
+```python
+{
+    "citas": [{"texto": "(García, 2021)", "autor": "García",
+               "anio": "2021", "parrafo": 3}],
+    "referencias": [{"numero": 1, "texto": "García, A. (2021). Título.",
+                     "autor": "García", "anio": "2021"}],
+    "citas_sin_referencia": [{"texto": "(López, 2020)", "autor": "López",
+                              "anio": "2020", "parrafo": 5}],
+    "referencias_sin_cita": [{"numero": 2,
+                              "texto": "Ruiz, B. (2018). Otro título."}],
+}
+```
+
+El cuerpo termina en el título de referencias (Referencias, Bibliografía,
+References…). Se reconocen citas entre paréntesis y narrativas, incluidos
+"et al.", "s. f."/"n.d." y las letras de año (2020a/2020b); se ignoran
+paréntesis que no son citas como "(véase la Figura 1)" o "(n = 30)". La
+comparación normaliza tildes, mayúsculas y "&"/"y"/"and", y usa el primer autor
+más el año. `parrafo` es el número de párrafo del documento (1 = primero).
+
 ## Cómo preparar tu archivo para mejores resultados
 
 1. Usa los **estilos de Word** (Título 1, Título 2…) en vez de poner negrita a mano.
@@ -231,7 +264,7 @@ listos para pegar. Las reglas del proyecto están en [`AGENTS.md`](AGENTS.md).
 ## Estructura
 
 ```
-apa7/            código (config, convert, formatter, rotulos, indices, cli)
+apa7/            código (config, convert, formatter, rotulos, indices, citas, cli)
 perfiles/        perfiles YAML (estudiante, profesional, calibri_a4)
 ejemplos/        ejemplo.md de prueba
 tests/           pruebas con pytest
