@@ -240,11 +240,10 @@ def _setup_styles(doc, cfg) -> None:
                     4: (True, False), 5: (True, True)}
     for name in ("Normal", "Quote", "Intense Quote", "Block Text", "Caption",
                  "List Paragraph", "List Bullet", "List Number", "Header", "Footer"):
-        try:
-            _style_font(doc.styles[name], cfg,
+        estilo = _buscar_estilo(doc, name)
+        if estilo is not None:
+            _style_font(estilo, cfg,
                         italic=False if name in ("Quote", "Intense Quote", "Block Text") else None)
-        except KeyError:
-            continue
     try:
         normal = doc.styles["Normal"].paragraph_format
         normal.line_spacing = par["interlineado"]
@@ -257,10 +256,9 @@ def _setup_styles(doc, cfg) -> None:
     except KeyError:
         pass
     for level, (bold, italic) in heading_spec.items():
-        try:
-            _style_font(doc.styles[f"Heading {level}"], cfg, bold=bold, italic=italic)
-        except KeyError:
-            continue
+        estilo = _buscar_estilo(doc, f"Heading {level}")
+        if estilo is not None:
+            _style_font(estilo, cfg, bold=bold, italic=italic)
 
 
 # --------------------------------------------------------------------------- clasificación
@@ -414,18 +412,44 @@ def _activar_update_fields(doc) -> None:
         settings.append(el)
 
 
-def _estilo_indice(doc):
+def _buscar_estilo(doc, nombre: str):
+    """Estilo por nombre sin distinguir mayúsculas (los .docx de otras herramientas varían)."""
     try:
-        return doc.styles["TOC 1"]
+        return doc.styles[nombre]
     except KeyError:
-        return doc.styles.add_style("TOC 1", WD_STYLE_TYPE.PARAGRAPH)
+        pass
+    for estilo in doc.styles:
+        if (estilo.name or "").casefold() == nombre.casefold():
+            return estilo
+    return None
+
+
+def _estilo_indice(doc):
+    estilo = _buscar_estilo(doc, "TOC 1")
+    return estilo or doc.styles.add_style("TOC 1", WD_STYLE_TYPE.PARAGRAPH)
+
+
+def _estilo_titulo1(doc):
+    """«Heading 1»; si el documento no lo trae, lo crea con nivel de esquema 1."""
+    estilo = _buscar_estilo(doc, "Heading 1")
+    if estilo is not None:
+        return estilo
+    estilo = doc.styles.add_style("Heading 1", WD_STYLE_TYPE.PARAGRAPH)
+    base = _buscar_estilo(doc, "Normal")
+    if base is not None:
+        estilo.base_style = base
+    nivel = OxmlElement("w:outlineLvl")
+    nivel.set(qn("w:val"), "0")
+    estilo.element.get_or_add_pPr().append(nivel)
+    return estilo
 
 
 def _insertar_indice(doc, cfg, anchor, tipo: str, titulo: str, entradas) -> None:
     spacing = cfg["parrafo"]["interlineado"]
     etiqueta = "Tabla" if tipo == "tabla" else "Figura"
-    encabezado = (anchor.insert_paragraph_before(style="Heading 1")
-                  if anchor is not None else doc.add_paragraph(style="Heading 1"))
+    estilo_titulo = _estilo_titulo1(doc)
+    encabezado = (anchor.insert_paragraph_before(style=estilo_titulo)
+                  if anchor is not None else doc.add_paragraph(style=estilo_titulo))
     _layout(encabezado, align=CENTER, spacing=spacing, keep_next=True, page_break=True)
     run = encabezado.add_run(titulo)
     _run_font(run, cfg, bold=True, italic=False)

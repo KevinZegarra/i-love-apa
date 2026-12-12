@@ -443,3 +443,39 @@ def test_config_tablas_figuras_normaliza_y_valida():
         _cfg(tablas_figuras={"rotulos": "sí"})
     with pytest.raises(ValueError):
         _cfg(tablas_figuras={"titulos_tablas": {"x": "Uno"}})
+
+
+def _sin_estilos_heading():
+    """Simula un .docx de otra herramienta: sin los estilos «Heading n» de Word."""
+    d = Document()
+    d.add_paragraph("Mi trabajo", style="Title")
+    d.add_heading("Resultados", 1)
+    d.add_paragraph("Texto " * 20)
+    tabla = d.add_table(rows=2, cols=2)
+    tabla.cell(0, 0).text, tabla.cell(0, 1).text = "A", "B"
+    for estilo in list(d.styles):
+        if estilo.name.lower().startswith("heading"):
+            estilo.element.getparent().remove(estilo.element)
+    return d
+
+
+def test_indices_sin_estilo_heading_1():
+    d = _sin_estilos_heading()
+    cfg = _cfg(tablas_figuras={"indice_tablas": True})
+    stats = format_document(d, cfg)
+    assert stats["indices_generados"] == 1
+    titulo = next(p for p in d.paragraphs if p.text == "Índice de tablas")
+    assert titulo.alignment == 1 and titulo.runs[0].bold is True
+    assert d.styles["Heading 1"].element.xpath("boolean(./w:pPr/w:outlineLvl)")
+
+
+def test_estilos_con_otro_nombre_se_encuentran():
+    d = Document()
+    d.add_paragraph("Texto", style="Normal")
+    d.add_heading("Introducción", 1)
+    # como hacen otras herramientas: el nombre del estilo con mayúscula, «Heading 1»
+    d.styles["Heading 1"].element.xpath("./w:name")[0].set(
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val", "Heading 1")
+    d.add_table(rows=1, cols=1).cell(0, 0).text = "x"
+    format_document(d, _cfg(portada={"activar": False}, tablas_figuras={"indice_tablas": True}))
+    assert any(p.text == "Índice de tablas" for p in d.paragraphs)
