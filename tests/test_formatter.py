@@ -1,3 +1,5 @@
+import struct
+import zlib
 from pathlib import Path
 
 import pytest
@@ -28,6 +30,20 @@ def _doc():
 
 def _cfg(**over):
     return load_config(overrides=over or None)
+
+
+def _png_1x1() -> bytes:
+    """PNG válido de 1x1 píxel para probar figuras sin depender de Pillow."""
+    def chunk(tipo: bytes, datos: bytes) -> bytes:
+        cuerpo = tipo + datos
+        return struct.pack(">I", len(datos)) + cuerpo + struct.pack(
+            ">I", zlib.crc32(cuerpo) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", ihdr)
+            + chunk(b"IDAT", zlib.compress(b"\x00\xff\x00\x00"))
+            + chunk(b"IEND", b""))
 
 
 def test_fuente_y_interlineado():
@@ -184,3 +200,112 @@ def test_cita_en_bloque_sin_cursiva(tmp_path):
     q = next(p for p in d.paragraphs if p.text.startswith("La tecnología no reemplaza"))
     assert q.paragraph_format.left_indent == Inches(0.5)
     assert all(r.font.italic is False for r in q.runs)
+
+
+def test_rotulo_tabla_nueva_con_titulo_manual():
+    d = Document()
+    table = d.add_table(rows=1, cols=1)
+    table.cell(0, 0).text = "Dato"
+    stats = format_document(
+        d,
+        _cfg(portada={"activar": False},
+             tablas_figuras={"titulos_tablas": {1: "Resultados"}}),
+    )
+    etiqueta = d.paragraphs[0]
+    assert etiqueta.text == "Tabla 1\nResultados"
+    assert etiqueta.alignment == 0  # izquierda
+    assert etiqueta.paragraph_format.first_line_indent == Inches(0)
+    assert etiqueta.paragraph_format.line_spacing == 2.0
+    assert etiqueta.paragraph_format.keep_with_next is True
+    assert etiqueta.runs[0].text == "Tabla " and etiqueta.runs[0].bold is True
+    titulo = next(r for r in etiqueta.runs if r.text == "Resultados")
+    assert titulo.italic is True and titulo.bold is False
+    xml = etiqueta._p.xml
+    assert "SEQ Tabla" in xml and "ARABIC" in xml
+    assert "bookmarkStart" in xml and "_apa_tabla_1" in xml
+    assert stats["rotulos_tablas"] == 1
+
+
+def test_rotulo_existente_no_se_duplica():
+    casos = [
+        ("Tabla 3. Datos demográficos", None, "Tabla 1\nDatos demográficos"),
+        ("Tabla 1: Población", "Caption", "Tabla 1\nPoblación"),
+        ("Resultados del experimento", "Caption", "Tabla 1\nResultados del experimento"),
+    ]
+    for texto, estilo, esperado in casos:
+        d = Document()
+        d.add_paragraph(texto, style=estilo)
+        table = d.add_table(rows=1, cols=1)
+        table.cell(0, 0).text = "x"
+        stats = format_document(d, _cfg(portada={"activar": False}))
+        etiquetas = [p for p in d.paragraphs if p.text.startswith("Tabla")]
+        assert len(etiquetas) == 1, texto
+        assert etiquetas[0].text == esperado, texto
+        assert stats["rotulos_tablas"] == 1, texto
+
+
+def test_rotulo_existente_debajo_se_mueve_arriba():
+    d = Document()
+    table = d.add_table(rows=1, cols=1)
+    table.cell(0, 0).text = "x"
+    d.add_paragraph("Tabla 5. Posterior", style="Caption")
+    format_document(d, _cfg(portada={"activar": False}))
+    etiquetas = [p for p in d.paragraphs if p.text.startswith("Tabla")]
+    assert len(etiquetas) == 1
+    assert etiquetas[0].text == "Tabla 1\nPosterior"
+    cuerpo = d.element.body
+    assert cuerpo.index(etiquetas[0]._p) < cuerpo.index(table._tbl)
+
+
+def test_rotulo_figura_con_imagen(tmp_path):
+    png = tmp_path / "pixel.png"
+    png.write_bytes(_png_1x1())
+    d = Document()
+    d.add_picture(str(png), width=Inches(1))
+    stats = format_document(
+        d,
+        _cfg(portada={"activar": False},
+             tablas_figuras={"titulos_figuras": {"1": "Modelo propuesto"}}),
+    )
+    etiquetas = [p for p in d.paragraphs if p.text.startswith("Figura 1")]
+    assert len(etiquetas) == 1
+    etiqueta = etiquetas[0]
+    assert etiqueta.text == "Figura 1\nModelo propuesto"
+    assert "SEQ Figura" in etiqueta._p.xml
+    assert "_apa_figura_1" in etiqueta._p.xml
+    assert stats["rotulos_figuras"] == 1
+
+
+def test_titulos_manuales_por_numero():
+    d = Document()
+    for _ in range(2):
+        table = d.add_table(rows=1, cols=1)
+        table.cell(0, 0).text = "x"
+    format_document(
+        d,
+        _cfg(portada={"activar": False},
+             tablas_figuras={"titulos_tablas": {"2": "Participantes"}}),
+    )
+    etiquetas = [p.text for p in d.paragraphs if p.text.startswith("Tabla")]
+    assert etiquetas == ["Tabla 1", "Tabla 2\nParticipantes"]
+
+
+def test_rotulos_idempotentes():
+    d = Document()
+    table = d.add_table(rows=1, cols=1)
+    table.cell(0, 0).text = "x"
+    cfg = _cfg(portada={"activar": False})
+    format_document(d, cfg)
+    format_document(d, cfg)
+    etiquetas = [p for p in d.paragraphs if p.text.startswith("Tabla")]
+    assert [p.text for p in etiquetas] == ["Tabla 1"]
+    assert sum("_apa_tabla_1" in p._p.xml for p in d.paragraphs) == 1
+
+
+def test_config_tablas_figuras_normaliza_y_valida():
+    cfg = _cfg(tablas_figuras={"titulos_tablas": {"1": "Uno"}})
+    assert cfg["tablas_figuras"]["titulos_tablas"] == {1: "Uno"}
+    with pytest.raises(ValueError):
+        _cfg(tablas_figuras={"rotulos": "sí"})
+    with pytest.raises(ValueError):
+        _cfg(tablas_figuras={"titulos_tablas": {"x": "Uno"}})

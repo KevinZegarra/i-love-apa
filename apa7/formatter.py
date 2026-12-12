@@ -21,6 +21,7 @@ from docx.text.run import Run
 
 from .config import deep_merge, load_config
 from .convert import text_to_document
+from .rotulos import aplicar_rotulos
 
 MARKER = "apa7-formatter"
 BLACK = RGBColor(0, 0, 0)
@@ -307,6 +308,10 @@ def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
             else:
                 kept.append(p)
         paragraphs = kept
+
+    # ---- rótulos APA de tablas y figuras (antes de clasificar párrafos)
+    stats.update(aplicar_rotulos(doc, cfg))
+    paragraphs = list(doc.paragraphs)
 
     items = [(p, *_classify(p, cfg, special)) for p in paragraphs]
 

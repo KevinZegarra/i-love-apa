@@ -23,6 +23,7 @@ con perfiles YAML o con opciones de línea de comandos.
 | Cita en bloque | Estilo "Cita"/"Quote": sangría de 0.5 pulgadas, sin cursiva |
 | Referencias | Página propia, sangría francesa de 0.5", ordenadas alfabéticamente |
 | Tablas | Fuente APA e interlineado sencillo (configurable) |
+| Rótulos de tablas y figuras | "Tabla N" / "Figura N" en negrita y título en cursiva, encima del elemento; numeración con campo `SEQ` y marcador para el futuro índice |
 | Listas, figuras, leyendas | Fuente, color e interlineado corregidos |
 
 Detecta los títulos por **estilo de Word** (Título, Título 1–5) y también por texto exacto
@@ -85,7 +86,30 @@ fuente: {nombre: Arial, tamano: 11}
 parrafo: {interlineado: 1.5, justificado: true}
 referencias: {ordenar_alfabeticamente: false}
 portada: {activar: false}
+tablas_figuras:
+  rotulos: true
+  titulos_tablas: {1: "Resultados", 2: "Participantes"}
+  titulos_figuras: {1: "Modelo propuesto"}
+  autonombrar: true
 ```
+
+### Rótulos de tablas y figuras
+
+Cada tabla y figura recibe un rótulo encima, alineado a la izquierda: "Tabla N" o
+"Figura N" en negrita y, en la línea siguiente del mismo párrafo, el título en cursiva.
+El número es un campo `SEQ` de Word (se renumera solo si mueves tablas o figuras), y el
+rótulo lleva un marcador `_apa_tabla_N` / `_apa_figura_N` para enlazarlo desde el índice.
+
+El título se toma en este orden:
+
+1. `titulos_tablas` / `titulos_figuras`, por orden de aparición (las claves pueden ser
+   `1` o `"1"`).
+2. El título que ya traía el documento ("Tabla 3. Título", "Figura 2: ...", o un párrafo
+   con estilo Caption/Leyenda pegado al elemento). Se reformatea, no se duplica.
+3. Si `autonombrar` es `true` y no hay título, solo se escribe el número. Con
+   `autonombrar: false`, los elementos sin título no reciben rótulo.
+
+`rotulos: false` desactiva por completo los rótulos.
 
 ## Cómo preparar tu archivo para mejores resultados
 
@@ -97,7 +121,7 @@ portada: {activar: false}
 ## Limitaciones conocidas
 
 - No convierte mayúsculas/minúsculas de los títulos ni genera citas o referencias.
-- No reformatea notas al pie, ecuaciones ni el formato interno de tablas y figuras de APA (notas, números, títulos en cursiva).
+- No genera las notas de tabla o figura ("Nota.") ni reformatea el interior de tablas, notas al pie o ecuaciones.
 - Verifica siempre el resultado final en Word antes de entregarlo.
 
 ## Pruebas

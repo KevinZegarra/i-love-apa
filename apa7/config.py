@@ -47,6 +47,16 @@ DEFAULTS: dict = {
         "sangria_pulgadas": 0.5,
     },
     "tablas": {"interlineado": 1.0},
+    "tablas_figuras": {
+        "rotulos": True,  # rótulo APA a las tablas/figuras que no lo tengan
+        "indice_tablas": False,
+        "indice_figuras": False,
+        "titulos_tablas": {},  # {1: "Título", 2: "Otro"} por orden de aparición
+        "titulos_figuras": {},
+        "autonombrar": True,  # sin título propio: solo "Tabla N" / "Figura N"
+        "titulo_indice_tablas": "Índice de tablas",
+        "titulo_indice_figuras": "Índice de figuras",
+    },
 }
 
 FUENTES_APA = {
@@ -69,6 +79,30 @@ def deep_merge(base: dict, over: dict | None) -> dict:
     return out
 
 
+def _normalizar_titulos(titulos, clave: str) -> dict[int, str]:
+    """Convierte las claves (int o str) a int y comprueba que el título sea texto."""
+    normalizados: dict[int, str] = {}
+    for numero, titulo in (titulos or {}).items():
+        try:
+            valor = int(numero)
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"{clave} debe usar números como clave (se recibió {numero!r})"
+            ) from None
+        if valor < 1:
+            raise ValueError(f"{clave} debe usar números positivos (se recibió {valor})")
+        if not isinstance(titulo, str):
+            raise ValueError(f"{clave}[{valor}] debe ser texto")
+        normalizados[valor] = titulo
+    return normalizados
+
+
+def _normalizar_tablas_figuras(cfg: dict) -> None:
+    tf = cfg["tablas_figuras"]
+    for clave in ("titulos_tablas", "titulos_figuras"):
+        tf[clave] = _normalizar_titulos(tf.get(clave), f"tablas_figuras.{clave}")
+
+
 def validate(cfg: dict) -> None:
     if cfg["tipo_documento"] not in ("estudiante", "profesional"):
         raise ValueError("tipo_documento debe ser 'estudiante' o 'profesional'")
@@ -80,6 +114,15 @@ def validate(cfg: dict) -> None:
         raise ValueError("fuente.tamano debe ser mayor que 0")
     if cfg["idioma"] not in ("es", "en"):
         raise ValueError("idioma debe ser 'es' o 'en'")
+    tf = cfg["tablas_figuras"]
+    for clave in ("rotulos", "indice_tablas", "indice_figuras", "autonombrar"):
+        if not isinstance(tf.get(clave), bool):
+            raise ValueError(f"tablas_figuras.{clave} debe ser true o false")
+    _normalizar_tablas_figuras(cfg)
+    for clave in ("titulo_indice_tablas", "titulo_indice_figuras"):
+        valor = tf.get(clave)
+        if not isinstance(valor, str) or not valor.strip():
+            raise ValueError(f"tablas_figuras.{clave} no puede estar vacío")
 
 
 def load_config(path: str | Path | None = None, overrides: dict | None = None) -> dict:
