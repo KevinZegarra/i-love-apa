@@ -1,0 +1,376 @@
+"""I Love APA: interfaz web (Streamlit) para formatear documentos en APA 7."""
+from __future__ import annotations
+
+import html
+import json
+
+import streamlit as st
+
+from apa7.config import FUENTES_APA
+from interfaz.estilos import inyectar_estilos
+from interfaz.helpers import (
+    build_overrides,
+    find_libreoffice,
+    format_stats_rows,
+    format_uploaded_bytes,
+    list_profiles,
+    load_profile_config,
+    pdf_a_imagenes,
+)
+from interfaz.herramientas import HERRAMIENTAS, POR_ID, Herramienta
+
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+PDF_MIME = "application/pdf"
+
+st.set_page_config(page_title="I Love APA", page_icon="📘", layout="wide")
+
+
+# --------------------------------------------------------------------------- navegación
+def ir(vista: str, herramienta: str | None = None) -> None:
+    st.session_state["vista"] = vista
+    st.session_state["herramienta"] = herramienta
+    st.session_state.pop("resultado", None)
+
+
+def barra_superior() -> None:
+    with st.container(key="topbar"):
+        c_marca, c_inicio, c_herr, c_guia = st.columns([3, 1.2, 1.7, 2.3])
+        c_marca.markdown(
+            '<span class="marca">I <span class="corazon">♥</span> APA</span>',
+            unsafe_allow_html=True,
+        )
+        c_inicio.button("Inicio", key="nav_inicio", on_click=ir, args=("inicio",),
+                        use_container_width=True)
+        c_herr.button("Herramientas", key="nav_herr", on_click=ir, args=("inicio",),
+                      use_container_width=True)
+        c_guia.button("Guía", key="nav_guia", on_click=ir, args=("guia",),
+                      use_container_width=True)
+
+
+# --------------------------------------------------------------------------- inicio
+def pantalla_inicio() -> None:
+    st.markdown(
+        '<div class="hero"><div class="hero-t">Formatea tus trabajos en <span>APA 7</span> en segundos</div>'
+        "<p>Sube tu documento de Word o Markdown, elige una herramienta y descarga el "
+        "resultado listo para entregar. Sin instalar nada en Word.</p></div>",
+        unsafe_allow_html=True,
+    )
+    hay_lo = find_libreoffice() is not None
+    for inicio in range(0, len(HERRAMIENTAS), 3):
+        columnas = st.columns(3, gap="medium")
+        for col, h in zip(columnas, HERRAMIENTAS[inicio:inicio + 3]):
+            no_disponible = h.salida_pdf and not hay_lo
+            with col:
+                with st.container(key=f"card_{h.id}"):
+                    aviso = (
+                        '<span class="card-aviso">Requiere LibreOffice instalado</span>'
+                        if no_disponible else ""
+                    )
+                    st.markdown(
+                        f'<div class="card-icono" style="background:{h.tinte}">{h.icono}</div>'
+                        f'<p class="card-titulo">{html.escape(h.titulo)}</p>'
+                        f'<p class="card-desc">{html.escape(h.descripcion)}</p>{aviso}',
+                        unsafe_allow_html=True,
+                    )
+                    st.button(
+                        "Abrir herramienta →", key=f"abrir_{h.id}", disabled=no_disponible,
+                        on_click=ir, args=("herramienta", h.id),
+                    )
+
+
+# --------------------------------------------------------------------------- guía
+def pantalla_guia() -> None:
+    st.markdown(
+        '<div class="herr-cab"><div><div class="herr-t">Guía rápida APA 7</div>'
+        "<p>Lo que I Love APA aplica por ti y lo que conviene revisar.</p></div></div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        """
+<div class="guia">
+
+### Se aplica automáticamente
+- Página carta (o A4) con márgenes de 1 pulgada.
+- Times New Roman 12 (también Calibri 11, Arial 11, Georgia 11…), interlineado doble.
+- Sangría de 0.5 pulgadas en la primera línea de cada párrafo.
+- Títulos de nivel 1 a 5, número de página arriba a la derecha.
+- Portada de estudiante o profesional, resumen en página propia.
+- Citas en bloque, tablas y listas con la fuente correcta.
+- Referencias en página propia, con sangría francesa y orden alfabético.
+
+### Cómo preparar tu archivo
+1. Usa los **estilos de Word** (Título 1, Título 2…) en vez de poner negrita a mano.
+2. Escribe «Resumen» y «Referencias» como título, solos en su línea.
+3. Pon las citas largas (40 palabras o más) con el estilo **Cita**.
+4. Una referencia por párrafo.
+
+### Revisa siempre
+- No genera citas ni referencias, ni corrige mayúsculas de los títulos.
+- Abre el resultado en Word antes de entregarlo.
+
+*Herramienta independiente, no afiliada a la American Psychological Association.*
+</div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.button("← Volver al inicio", key="guia_volver", on_click=ir, args=("inicio",))
+
+
+# --------------------------------------------------------------------------- herramienta
+def _al_cambiar_fuente(k_nombre: str, k_tamano: str) -> None:
+    nombre = st.session_state.get(k_nombre, "")
+    if nombre in FUENTES_APA:
+        st.session_state[k_tamano] = float(FUENTES_APA[nombre])
+
+
+def _opciones_formato(k, cfg: dict, valores: dict) -> None:
+    c1, c2 = st.columns(2)
+    fuentes = list(FUENTES_APA)
+    if cfg["fuente"]["nombre"] not in fuentes:
+        fuentes.append(cfg["fuente"]["nombre"])
+    with c1:
+        valores["fuente.nombre"] = st.selectbox(
+            "Fuente", fuentes, index=fuentes.index(cfg["fuente"]["nombre"]),
+            key=k("fuente"), on_change=_al_cambiar_fuente, args=(k("fuente"), k("tamano")),
+        )
+        valores["pagina.tamano"] = st.selectbox(
+            "Papel", ["carta", "a4"], index=["carta", "a4"].index(cfg["pagina"]["tamano"]),
+            format_func=lambda v: "Carta (Letter)" if v == "carta" else "A4", key=k("papel"),
+        )
+    with c2:
+        valores["fuente.tamano"] = st.number_input(
+            "Tamaño de fuente (pt)", 8.0, 24.0, float(cfg["fuente"]["tamano"]), 0.5,
+            key=k("tamano"),
+        )
+        valores["parrafo.interlineado"] = st.number_input(
+            "Interlineado", 1.0, 3.0, float(cfg["parrafo"]["interlineado"]), 0.5,
+            key=k("interlineado"),
+        )
+    valores["parrafo.justificado"] = st.checkbox(
+        "Texto justificado", value=bool(cfg["parrafo"]["justificado"]), key=k("just"),
+        help="APA 7 recomienda alineación a la izquierda.",
+    )
+    valores["referencias.ordenar_alfabeticamente"] = st.checkbox(
+        "Ordenar las referencias alfabéticamente",
+        value=bool(cfg["referencias"]["ordenar_alfabeticamente"]), key=k("orden"),
+    )
+
+
+def _opciones_portada(k, cfg: dict, valores: dict, tipo: str) -> None:
+    p = cfg["portada"]
+    c1, c2 = st.columns(2)
+    with c1:
+        valores["portada.titulo"] = st.text_input(
+            "Título del trabajo", value=p["titulo"], key=k("titulo"),
+            placeholder="Vacío = se toma del documento",
+        )
+        valores["portada.autor"] = st.text_input("Autor(es)", value=p["autor"], key=k("autor"))
+    with c2:
+        hoy = st.checkbox(
+            "Usar la fecha de hoy", value=(p["fecha"].strip().lower() == "hoy"), key=k("hoy"),
+        )
+        if hoy:
+            valores["portada.fecha"] = "hoy"
+        else:
+            valores["portada.fecha"] = st.text_input(
+                "Fecha", value="" if p["fecha"].strip().lower() == "hoy" else p["fecha"],
+                key=k("fecha"), placeholder="15 de diciembre de 2026",
+            )
+        if tipo == "estudiante":
+            valores["portada.curso"] = st.text_input("Curso", value=p["curso"], key=k("curso"))
+    if tipo == "estudiante":
+        valores["portada.docente"] = st.text_input("Docente", value=p["docente"], key=k("docente"))
+    valores["portada.afiliacion"] = st.text_area(
+        "Institución", value=p["afiliacion"], key=k("afil"), height=80,
+        help="Puedes separar líneas con Enter (por ejemplo, universidad y facultad).",
+    )
+
+
+def _opciones_encabezado(k, cfg: dict, valores: dict) -> None:
+    valores["encabezado.titulo_corto"] = st.text_input(
+        "Título corto del encabezado (máx. 50 caracteres)", max_chars=50,
+        value=cfg["encabezado"]["titulo_corto"], key=k("corto"),
+        help="Vacío = se usa el título en mayúsculas.",
+    )
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def _formatear_cache(nombre: str, datos: bytes, cfg_json: str, overrides_json: str, a_pdf: bool):
+    """Formatea con caché: si nada cambió, la vista previa en vivo no vuelve a convertir."""
+    return format_uploaded_bytes(
+        nombre, datos, json.loads(cfg_json), json.loads(overrides_json), to_pdf=a_pdf,
+    )
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def _paginas_cache(pdf: bytes) -> list[bytes]:
+    return pdf_a_imagenes(pdf)
+
+
+def _panel_vista_previa(h: Herramienta, archivo, res, hay_lo: bool, en_vivo: bool) -> None:
+    with st.container(key="preview_panel"):
+        st.markdown('<div class="paso" style="margin-top:0">Vista previa</div>',
+                    unsafe_allow_html=True)
+        if not hay_lo:
+            st.info("Para ver la vista previa instala LibreOffice (gratis) y reinicia la app. "
+                    "Mientras tanto puedes formatear y descargar el .docx.")
+            return
+        if archivo is None:
+            st.markdown('<div class="vacio">📄<br>Sube un archivo y aquí verás cómo queda, '
+                        "página por página.</div>", unsafe_allow_html=True)
+            return
+        if res is None or res.pdf is None:
+            st.markdown('<div class="vacio">👈<br>Pulsa «Formatear a APA 7» para ver la '
+                        "vista previa.</div>", unsafe_allow_html=True)
+            return
+        try:
+            paginas = _paginas_cache(res.pdf)
+        except Exception as exc:  # noqa: BLE001
+            st.error(f"No se pudo mostrar la vista previa. Detalle: {exc}")
+            return
+        total = len(paginas)
+        clave = f"pag_{h.id}"
+        st.session_state[clave] = min(max(int(st.session_state.get(clave, 1)), 1), total)
+        c1, c2 = st.columns([1, 2])
+        with c1:
+            pagina = st.number_input("Página", 1, total, key=clave)
+        with c2:
+            st.markdown(f'<div class="paginas">de {total} · '
+                        f'{"se actualiza al cambiar opciones" if en_vivo else "pulsa Formatear para actualizar"}'
+                        "</div>", unsafe_allow_html=True)
+        st.image(paginas[int(pagina) - 1], use_container_width=True)
+
+
+def pantalla_herramienta(h: Herramienta) -> None:
+    st.button("← Volver al inicio", key="volver", on_click=ir, args=("inicio",))
+    st.markdown(
+        f'<div class="herr-cab"><div class="card-icono" style="background:{h.tinte}">{h.icono}</div>'
+        f'<div><div class="herr-t">{html.escape(h.titulo)}</div><p>{html.escape(h.descripcion)}</p></div></div>',
+        unsafe_allow_html=True,
+    )
+
+    perfiles = list_profiles()
+    etiquetas = list(perfiles)
+    hay_lo = find_libreoffice() is not None
+
+    st.markdown('<div class="paso">1 · Sube tu archivo</div>', unsafe_allow_html=True)
+    archivo = st.file_uploader(
+        f"Arrastra aquí tu archivo ({', '.join('.' + e for e in h.extensiones)})",
+        type=list(h.extensiones), key=f"archivo_{h.id}",
+    )
+    if archivo is not None:
+        kb = len(archivo.getvalue()) / 1024
+        tam = f"{kb / 1024:.1f} MB" if kb >= 1024 else f"{kb:.0f} KB"
+        st.caption(f"📎 {archivo.name} · {tam}")
+    if h.ayuda:
+        st.info(h.ayuda)
+
+    st.markdown('<div class="paso">2 · Ajusta las opciones y mira cómo queda</div>',
+                unsafe_allow_html=True)
+    col_opc, col_prev = st.columns([1.05, 1], gap="large")
+    res = None
+
+    with col_opc:
+        with st.container(key=f"panel_{h.id}"):
+            perfil = st.selectbox("Perfil base", etiquetas, key=f"perfil_{h.id}")
+            try:
+                cfg = load_profile_config(perfiles[perfil])
+            except (ValueError, OSError) as exc:
+                st.error(f"No se pudo cargar el perfil: {exc}")
+                return
+
+            # las claves incluyen el perfil: al cambiarlo, los campos toman sus valores nuevos
+            def k(nombre: str) -> str:
+                return f"{h.id}|{perfil}|{nombre}"
+
+            valores: dict[str, object] = {}
+            tipo = cfg["tipo_documento"]
+            if "tipo" in h.secciones:
+                tipo = st.radio(
+                    "Tipo de documento", ["estudiante", "profesional"], horizontal=True,
+                    index=["estudiante", "profesional"].index(cfg["tipo_documento"]),
+                    format_func=lambda v: "Trabajo de estudiante" if v == "estudiante"
+                    else "Artículo profesional", key=k("tipo"),
+                )
+                valores["tipo_documento"] = tipo
+            if "formato" in h.secciones:
+                _opciones_formato(k, cfg, valores)
+                st.divider()
+            if "portada" in h.secciones:
+                _opciones_portada(k, cfg, valores, tipo)
+            if "encabezado" in h.secciones or "tipo" in h.secciones:
+                if tipo == "profesional" or "encabezado" in h.secciones:
+                    _opciones_encabezado(k, cfg, valores)
+
+        en_vivo = st.toggle(
+            "Vista previa en vivo", value=hay_lo, disabled=not hay_lo, key=f"vivo_{h.id}",
+            help="Actualiza la vista previa cada vez que cambias una opción "
+                 "(tarda unos segundos por cambio).",
+        )
+        pulsado = st.button("Formatear a APA 7", type="primary", disabled=archivo is None,
+                            use_container_width=True, key=f"go_{h.id}")
+
+        if archivo is not None and (en_vivo or pulsado):
+            overrides = build_overrides(valores, cfg, h.forzar)
+            a_pdf = hay_lo and (en_vivo or h.salida_pdf)
+            try:
+                with st.spinner("Aplicando formato APA 7…"):
+                    res = _formatear_cache(
+                        archivo.name, archivo.getvalue(), json.dumps(cfg, default=str),
+                        json.dumps(overrides, default=str), a_pdf,
+                    )
+                st.session_state["resultado"] = res
+            except Exception as exc:  # noqa: BLE001 - mensaje claro, sin trazas técnicas
+                st.session_state.pop("resultado", None)
+                st.error(f"No se pudo formatear el archivo. Detalle: {exc}")
+        else:
+            previo = st.session_state.get("resultado")
+            if previo and archivo is not None and previo.archivo_origen == archivo.name:
+                res = previo
+
+        if res is not None and archivo is not None:
+            st.success("¡Listo! Tu documento ya está en APA 7.")
+            filas = format_stats_rows(res.stats)
+            if filas:
+                chips = "".join(
+                    f'<span class="chip"><b>{n}</b>{html.escape(t)}</span>' for t, n in filas
+                )
+                st.markdown(f'<div class="chips">{chips}</div>', unsafe_allow_html=True)
+            if res.pdf:
+                d1, d2 = st.columns(2)
+            else:
+                d1, d2 = st.container(), None
+            with d1:
+                st.download_button("⬇ Descargar .docx", res.docx, res.nombre_docx, DOCX_MIME,
+                                   use_container_width=True, key="dl_docx")
+            if res.pdf and d2 is not None:
+                with d2:
+                    st.download_button("⬇ Descargar PDF", res.pdf, res.nombre_pdf, PDF_MIME,
+                                       use_container_width=True, key="dl_pdf")
+            st.caption("Revisa el resultado en Word antes de entregarlo.")
+
+    with col_prev:
+        _panel_vista_previa(h, archivo, res, hay_lo, en_vivo)
+
+
+# --------------------------------------------------------------------------- principal
+def main() -> None:
+    inyectar_estilos()
+    st.session_state.setdefault("vista", "inicio")
+    barra_superior()
+    vista = st.session_state["vista"]
+    herramienta = POR_ID.get(st.session_state.get("herramienta") or "")
+    if vista == "herramienta" and herramienta is not None:
+        pantalla_herramienta(herramienta)
+    elif vista == "guia":
+        pantalla_guia()
+    else:
+        pantalla_inicio()
+    st.markdown(
+        '<div class="pie">I Love APA · herramienta independiente, no afiliada a la '
+        "American Psychological Association ni a iLovePDF.</div>",
+        unsafe_allow_html=True,
+    )
+
+
+main()
