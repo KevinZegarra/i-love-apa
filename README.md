@@ -169,7 +169,9 @@ inicial, el resto en minúscula y 90 caracteres como máximo:
 
 1. El título del rótulo existente, si lo tiene.
 2. El párrafo anterior si es corto (máx. 120 caracteres), no es un título y termina en ":"
-   o empieza con "A continuación", "La siguiente" o "Se presenta".
+   o empieza con "A continuación", "La siguiente", "Se presenta" o "En la tabla se observa".
+   Se le quitan prefijos como "A continuación se presenta" o "La siguiente tabla muestra" y
+   el artículo inicial sobrante ("la", "los", "una"…).
 3. Tablas: la primera fila, como "Datos de edad, género y ocupación". Figuras: el texto
    alternativo de la imagen (`wp:docPr descr`) o el párrafo adyacente.
 4. "Tabla N" / "Figura N" como último recurso.

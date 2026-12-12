@@ -94,20 +94,27 @@ def test_regla_1_reconoce_el_rotulo_generado_por_el_formateador(tmp_path):
     assert fila["sugerencia"] == "Participantes"
 
 
-@pytest.mark.parametrize("intro", [
-    "A continuación se presentan los datos:",
-    "La siguiente tabla muestra los resultados:",
-    "Se presenta el resumen del año:",
-    "Datos de la encuesta:",
+@pytest.mark.parametrize(("intro", "esperado"), [
+    ("A continuación se presenta la distribución de estudiantes por edad:",
+     "Distribución de estudiantes por edad"),
+    ("A continuación se presentan los resultados del examen:",
+     "Resultados del examen"),
+    ("La siguiente tabla muestra las calificaciones finales:",
+     "Calificaciones finales"),
+    ("La siguiente tabla presenta los promedios por curso:",
+     "Promedios por curso"),
+    ("Se presenta el resumen de ventas:", "Resumen de ventas"),
+    ("Se presentan los datos generales:", "Datos generales"),
+    ("En la tabla se observa una tendencia creciente:", "Tendencia creciente"),
+    ("Datos de la encuesta:", "Datos de la encuesta"),
 ])
-def test_regla_2_usa_el_parrafo_anterior(tmp_path, intro):
+def test_regla_2_usa_el_parrafo_anterior(tmp_path, intro, esperado):
     d = Document()
     d.add_paragraph(intro)
     _tabla(d, [["A", "B"], ["1", "2"]])
 
     sugerencia = detectar_elementos(_guardar(d, tmp_path))["tablas"][0]["sugerencia"]
 
-    esperado = intro[0].upper() + intro[1:].lower().rstrip(":")
     assert sugerencia == esperado
 
 
@@ -202,7 +209,7 @@ def test_markdown_convierte_tablas_de_barras(tmp_path):
     assert doc.tables[0].cell(1, 0).text == "20"
     tabla = datos["tablas"][0]
     assert tabla["primera_fila"] == ["Edad", "Género", "Ocupación"]
-    assert tabla["sugerencia"] == "La siguiente tabla muestra los datos"
+    assert tabla["sugerencia"] == "Datos"
 
 
 def test_markdown_reconoce_rotulo_y_fallback(tmp_path):
