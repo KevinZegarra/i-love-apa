@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import json
 
 import streamlit as st
 
@@ -14,6 +15,7 @@ from interfaz.helpers import (
     format_uploaded_bytes,
     list_profiles,
     load_profile_config,
+    pdf_a_imagenes,
 )
 from interfaz.herramientas import HERRAMIENTAS, POR_ID, Herramienta
 
@@ -192,6 +194,53 @@ def _opciones_encabezado(k, cfg: dict, valores: dict) -> None:
     )
 
 
+@st.cache_data(show_spinner=False, max_entries=16)
+def _formatear_cache(nombre: str, datos: bytes, cfg_json: str, overrides_json: str, a_pdf: bool):
+    """Formatea con caché: si nada cambió, la vista previa en vivo no vuelve a convertir."""
+    return format_uploaded_bytes(
+        nombre, datos, json.loads(cfg_json), json.loads(overrides_json), to_pdf=a_pdf,
+    )
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def _paginas_cache(pdf: bytes) -> list[bytes]:
+    return pdf_a_imagenes(pdf)
+
+
+def _panel_vista_previa(h: Herramienta, archivo, res, hay_lo: bool, en_vivo: bool) -> None:
+    with st.container(key="preview_panel"):
+        st.markdown('<div class="paso" style="margin-top:0">Vista previa</div>',
+                    unsafe_allow_html=True)
+        if not hay_lo:
+            st.info("Para ver la vista previa instala LibreOffice (gratis) y reinicia la app. "
+                    "Mientras tanto puedes formatear y descargar el .docx.")
+            return
+        if archivo is None:
+            st.markdown('<div class="vacio">📄<br>Sube un archivo y aquí verás cómo queda, '
+                        "página por página.</div>", unsafe_allow_html=True)
+            return
+        if res is None or res.pdf is None:
+            st.markdown('<div class="vacio">👈<br>Pulsa «Formatear a APA 7» para ver la '
+                        "vista previa.</div>", unsafe_allow_html=True)
+            return
+        try:
+            paginas = _paginas_cache(res.pdf)
+        except Exception as exc:  # noqa: BLE001
+            st.error(f"No se pudo mostrar la vista previa. Detalle: {exc}")
+            return
+        total = len(paginas)
+        clave = f"pag_{h.id}"
+        st.session_state[clave] = min(max(int(st.session_state.get(clave, 1)), 1), total)
+        c1, c2 = st.columns([1, 2])
+        with c1:
+            pagina = st.number_input("Página", 1, total, key=clave)
+        with c2:
+            st.markdown(f'<div class="paginas">de {total} · '
+                        f'{"se actualiza al cambiar opciones" if en_vivo else "pulsa Formatear para actualizar"}'
+                        "</div>", unsafe_allow_html=True)
+        st.image(paginas[int(pagina) - 1], use_container_width=True)
+
+
 def pantalla_herramienta(h: Herramienta) -> None:
     st.button("← Volver al inicio", key="volver", on_click=ir, args=("inicio",))
     st.markdown(
@@ -202,6 +251,8 @@ def pantalla_herramienta(h: Herramienta) -> None:
 
     perfiles = list_profiles()
     etiquetas = list(perfiles)
+    hay_lo = find_libreoffice() is not None
+
     st.markdown('<div class="paso">1 · Sube tu archivo</div>', unsafe_allow_html=True)
     archivo = st.file_uploader(
         f"Arrastra aquí tu archivo ({', '.join('.' + e for e in h.extensiones)})",
@@ -214,69 +265,92 @@ def pantalla_herramienta(h: Herramienta) -> None:
     if h.ayuda:
         st.info(h.ayuda)
 
-    st.markdown('<div class="paso">2 · Ajusta las opciones</div>', unsafe_allow_html=True)
-    with st.container(key=f"panel_{h.id}"):
-        perfil = st.selectbox("Perfil base", etiquetas, key=f"perfil_{h.id}")
-        try:
-            cfg = load_profile_config(perfiles[perfil])
-        except (ValueError, OSError) as exc:
-            st.error(f"No se pudo cargar el perfil: {exc}")
-            return
+    st.markdown('<div class="paso">2 · Ajusta las opciones y mira cómo queda</div>',
+                unsafe_allow_html=True)
+    col_opc, col_prev = st.columns([1.05, 1], gap="large")
+    res = None
 
-        # las claves incluyen el perfil: al cambiarlo, los campos toman sus valores nuevos
-        def k(nombre: str) -> str:
-            return f"{h.id}|{perfil}|{nombre}"
+    with col_opc:
+        with st.container(key=f"panel_{h.id}"):
+            perfil = st.selectbox("Perfil base", etiquetas, key=f"perfil_{h.id}")
+            try:
+                cfg = load_profile_config(perfiles[perfil])
+            except (ValueError, OSError) as exc:
+                st.error(f"No se pudo cargar el perfil: {exc}")
+                return
 
-        valores: dict[str, object] = {}
-        tipo = cfg["tipo_documento"]
-        if "tipo" in h.secciones:
-            tipo = st.radio(
-                "Tipo de documento", ["estudiante", "profesional"], horizontal=True,
-                index=["estudiante", "profesional"].index(cfg["tipo_documento"]),
-                format_func=lambda v: "Trabajo de estudiante" if v == "estudiante"
-                else "Artículo profesional", key=k("tipo"),
-            )
-            valores["tipo_documento"] = tipo
-        if "formato" in h.secciones:
-            _opciones_formato(k, cfg, valores)
-            st.divider()
-        if "portada" in h.secciones:
-            _opciones_portada(k, cfg, valores, tipo)
-        if "encabezado" in h.secciones or "tipo" in h.secciones:
-            if tipo == "profesional" or "encabezado" in h.secciones:
-                _opciones_encabezado(k, cfg, valores)
+            # las claves incluyen el perfil: al cambiarlo, los campos toman sus valores nuevos
+            def k(nombre: str) -> str:
+                return f"{h.id}|{perfil}|{nombre}"
 
-    st.markdown('<div class="paso">3 · Formatea y descarga</div>', unsafe_allow_html=True)
-    if st.button("Formatear a APA 7", type="primary", disabled=archivo is None,
-                 use_container_width=True, key=f"go_{h.id}"):
-        overrides = build_overrides(valores, cfg, h.forzar)
-        try:
-            with st.spinner("Aplicando formato APA 7…"):
-                st.session_state["resultado"] = format_uploaded_bytes(
-                    archivo.name, archivo.getvalue(), cfg, overrides, to_pdf=h.salida_pdf,
+            valores: dict[str, object] = {}
+            tipo = cfg["tipo_documento"]
+            if "tipo" in h.secciones:
+                tipo = st.radio(
+                    "Tipo de documento", ["estudiante", "profesional"], horizontal=True,
+                    index=["estudiante", "profesional"].index(cfg["tipo_documento"]),
+                    format_func=lambda v: "Trabajo de estudiante" if v == "estudiante"
+                    else "Artículo profesional", key=k("tipo"),
                 )
-        except Exception as exc:  # noqa: BLE001 - mensaje claro, sin trazas técnicas
-            st.session_state.pop("resultado", None)
-            st.error(f"No se pudo formatear el archivo. Detalle: {exc}")
+                valores["tipo_documento"] = tipo
+            if "formato" in h.secciones:
+                _opciones_formato(k, cfg, valores)
+                st.divider()
+            if "portada" in h.secciones:
+                _opciones_portada(k, cfg, valores, tipo)
+            if "encabezado" in h.secciones or "tipo" in h.secciones:
+                if tipo == "profesional" or "encabezado" in h.secciones:
+                    _opciones_encabezado(k, cfg, valores)
 
-    res = st.session_state.get("resultado")
-    if res and archivo is not None and res.archivo_origen == archivo.name:
-        st.success("¡Listo! Tu documento ya está en APA 7.")
-        filas = format_stats_rows(res.stats)
-        if filas:
-            chips = "".join(
-                f'<span class="chip"><b>{n}</b>{html.escape(t)}</span>' for t, n in filas
-            )
-            st.markdown(f'<div class="chips">{chips}</div>', unsafe_allow_html=True)
-        c1, c2 = st.columns(2) if res.pdf else (st.container(), None)
-        with c1:
-            st.download_button("⬇ Descargar .docx", res.docx, res.nombre_docx, DOCX_MIME,
-                               use_container_width=True, key="dl_docx")
-        if res.pdf and c2 is not None:
-            with c2:
-                st.download_button("⬇ Descargar PDF", res.pdf, res.nombre_pdf, PDF_MIME,
-                                   use_container_width=True, key="dl_pdf")
-        st.caption("Revisa el resultado en Word antes de entregarlo.")
+        en_vivo = st.toggle(
+            "Vista previa en vivo", value=hay_lo, disabled=not hay_lo, key=f"vivo_{h.id}",
+            help="Actualiza la vista previa cada vez que cambias una opción "
+                 "(tarda unos segundos por cambio).",
+        )
+        pulsado = st.button("Formatear a APA 7", type="primary", disabled=archivo is None,
+                            use_container_width=True, key=f"go_{h.id}")
+
+        if archivo is not None and (en_vivo or pulsado):
+            overrides = build_overrides(valores, cfg, h.forzar)
+            a_pdf = hay_lo and (en_vivo or h.salida_pdf)
+            try:
+                with st.spinner("Aplicando formato APA 7…"):
+                    res = _formatear_cache(
+                        archivo.name, archivo.getvalue(), json.dumps(cfg, default=str),
+                        json.dumps(overrides, default=str), a_pdf,
+                    )
+                st.session_state["resultado"] = res
+            except Exception as exc:  # noqa: BLE001 - mensaje claro, sin trazas técnicas
+                st.session_state.pop("resultado", None)
+                st.error(f"No se pudo formatear el archivo. Detalle: {exc}")
+        else:
+            previo = st.session_state.get("resultado")
+            if previo and archivo is not None and previo.archivo_origen == archivo.name:
+                res = previo
+
+        if res is not None and archivo is not None:
+            st.success("¡Listo! Tu documento ya está en APA 7.")
+            filas = format_stats_rows(res.stats)
+            if filas:
+                chips = "".join(
+                    f'<span class="chip"><b>{n}</b>{html.escape(t)}</span>' for t, n in filas
+                )
+                st.markdown(f'<div class="chips">{chips}</div>', unsafe_allow_html=True)
+            if res.pdf:
+                d1, d2 = st.columns(2)
+            else:
+                d1, d2 = st.container(), None
+            with d1:
+                st.download_button("⬇ Descargar .docx", res.docx, res.nombre_docx, DOCX_MIME,
+                                   use_container_width=True, key="dl_docx")
+            if res.pdf and d2 is not None:
+                with d2:
+                    st.download_button("⬇ Descargar PDF", res.pdf, res.nombre_pdf, PDF_MIME,
+                                       use_container_width=True, key="dl_pdf")
+            st.caption("Revisa el resultado en Word antes de entregarlo.")
+
+    with col_prev:
+        _panel_vista_previa(h, archivo, res, hay_lo, en_vivo)
 
 
 # --------------------------------------------------------------------------- principal

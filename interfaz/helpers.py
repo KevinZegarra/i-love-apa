@@ -4,6 +4,7 @@ Solo se usan `apa7.config.load_config` y `apa7.formatter.format_file` del núcle
 """
 from __future__ import annotations
 
+import io
 import shutil
 import subprocess
 import tempfile
@@ -164,3 +165,21 @@ def format_stats_rows(stats: dict) -> list[tuple[str, int]]:
             label = STAT_LABELS.get(key, key.replace("_", " ").capitalize())
         rows.append((label, int(value)))
     return rows
+
+
+# --------------------------------------------------------------------------- vista previa
+def pdf_a_imagenes(pdf: bytes, escala: float = 1.5) -> list[bytes]:
+    """Convierte un PDF en una lista de imágenes PNG (una por página) para la vista previa."""
+    import pypdfium2 as pdfium  # import tardío: solo se necesita al mostrar la vista previa
+
+    documento = pdfium.PdfDocument(pdf)
+    paginas: list[bytes] = []
+    try:
+        for indice in range(len(documento)):
+            imagen = documento[indice].render(scale=escala).to_pil()
+            salida = io.BytesIO()
+            imagen.save(salida, format="PNG")
+            paginas.append(salida.getvalue())
+    finally:
+        documento.close()
+    return paginas

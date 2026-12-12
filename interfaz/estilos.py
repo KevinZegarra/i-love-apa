@@ -154,6 +154,18 @@ label, [data-testid="stWidgetLabel"] p, [data-testid="stCaptionContainer"] {{ co
 [data-testid="stCheckbox"] label p {{ color: var(--texto) !important; }}
 hr {{ border-color: var(--borde) !important; }}
 
+
+/* ---------- vista previa ---------- */
+div.st-key-preview_panel {{
+  background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 1rem 1.1rem 1.2rem;
+  position: sticky; top: 1rem; box-shadow: 0 1px 2px rgba(15,23,42,.04);
+}}
+.vacio {{ text-align: center; color: var(--texto-suave); padding: 3.5rem 1rem; line-height: 1.7;
+  border: 2px dashed var(--borde); border-radius: 12px; }}
+.paginas {{ color: var(--texto-suave); font-size: .88rem; padding-top: 1.9rem; }}
+div.st-key-preview_panel img {{ border: 1px solid var(--borde); border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(15,23,42,.10); }}
+
 @media (max-width: 640px) {{
   .hero .hero-t {{ font-size: 1.8rem; }}
   .hero p {{ font-size: 1rem; }}
