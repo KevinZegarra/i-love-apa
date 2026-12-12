@@ -22,6 +22,10 @@ CSS = f"""
 html, body, .stApp, [class*="st-"], button, input, textarea, select {{
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
 }}
+/* los íconos de Streamlit son una fuente especial: no se deben pisar */
+[data-testid="stIconMaterial"], span[class*="material"], .material-icons {{
+  font-family: 'Material Symbols Rounded', 'Material Symbols Outlined', 'Material Icons' !important;
+}}
 .stApp {{ background: var(--fondo); color: var(--texto); }}
 #MainMenu, footer, [data-testid="stHeader"], [data-testid="stToolbar"],
 [data-testid="stSidebar"], [data-testid="collapsedControl"] {{ display: none !important; }}
@@ -126,6 +130,29 @@ div[class*="st-key-panel_"] {{
 .pie {{ text-align: center; color: #94A3B8; font-size: .82rem; margin-top: 2.5rem; }}
 .guia h3 {{ margin-top: 1.4rem; }}
 .herr-cab .herr-t, .hero .hero-t {{ display: block; }}
+
+
+/* ---------- campos siempre claros (aunque el navegador esté en modo oscuro) ---------- */
+:root {{ color-scheme: light; }}
+label, [data-testid="stWidgetLabel"] p, [data-testid="stCaptionContainer"] {{ color: var(--texto) !important; }}
+[data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="select"] > div,
+[data-baseweb="textarea"], textarea, input {{
+  background-color: #FFFFFF !important; color: var(--texto) !important;
+}}
+[data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="textarea"] {{
+  border: 1px solid var(--borde) !important; border-radius: 10px !important;
+}}
+[data-baseweb="input"]:focus-within, [data-baseweb="select"]:focus-within > div,
+[data-baseweb="textarea"]:focus-within {{ border-color: var(--acento) !important; }}
+[data-baseweb="popover"] li, [data-baseweb="menu"] {{ background: #fff !important; color: var(--texto) !important; }}
+[data-testid="stFileUploaderDropzone"] button {{
+  background: var(--acento) !important; color: #fff !important; border: 0 !important;
+  border-radius: 10px !important; padding: .5rem 1rem !important; position: static !important;
+}}
+[data-testid="stFileUploaderDropzone"] button * {{ color: #fff !important; }}
+[data-testid="stFileUploaderDropzone"] small, [data-testid="stFileUploaderDropzone"] span {{ color: var(--texto-suave) !important; }}
+[data-testid="stCheckbox"] label p {{ color: var(--texto) !important; }}
+hr {{ border-color: var(--borde) !important; }}
 
 @media (max-width: 640px) {{
   .hero .hero-t {{ font-size: 1.8rem; }}
