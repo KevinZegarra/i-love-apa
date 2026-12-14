@@ -4,7 +4,11 @@ from pathlib import Path
 
 import pytest
 from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import (
+    WD_ALIGN_PARAGRAPH,
+    WD_TAB_ALIGNMENT,
+    WD_TAB_LEADER,
+)
 from docx.shared import Inches
 from docx.oxml.ns import qn
 
@@ -636,3 +640,227 @@ def test_estilos_con_otro_nombre_se_encuentran():
     d.add_table(rows=1, cols=1).cell(0, 0).text = "x"
     format_document(d, _cfg(portada={"activar": False}, tablas_figuras={"indice_tablas": True}))
     assert any(p.text == "Índice de tablas" for p in d.paragraphs)
+
+
+# --------------------------------------------------------------------------- índice general
+def _doc_con_secciones():
+    d = Document()
+    d.add_paragraph("Mi título de prueba", style="Title")
+    d.add_heading("Resumen", level=1)
+    d.add_paragraph("Resumen breve.")
+    d.add_heading("Introducción", level=1)
+    d.add_paragraph("Texto del cuerpo.")
+    d.add_heading("Antecedentes", level=2)
+    d.add_paragraph("Más texto.")
+    d.add_heading("Detalle", level=3)
+    d.add_paragraph("Texto de detalle.")
+    d.add_heading("Referencias", level=1)
+    d.add_paragraph("García, A. (2021). Título.")
+    return d
+
+
+def _linea_toc(d, texto):
+    for p in d.paragraphs:
+        nombre = (p.style.name if p.style is not None else "") or ""
+        if not nombre.startswith("TOC"):
+            continue
+        for enlace in p._p.findall(qn("w:hyperlink")):
+            if "".join(enlace.xpath(".//w:t/text()")).strip() == texto:
+                return p
+    raise AssertionError(f"No hay línea de índice para {texto!r}")
+
+
+def _destinos_toc(d):
+    destinos = {}
+    for enlace in d.element.body.xpath('.//w:hyperlink[@w:anchor]'):
+        texto = "".join(enlace.xpath(".//w:t/text()")).strip()
+        destinos[texto] = enlace.get(qn("w:anchor"))
+    return destinos
+
+
+def test_indice_general_estructura_y_orden():
+    d = _doc_con_secciones()
+    stats = format_document(
+        d, _cfg(portada={"activar": False}, indice_general={"activar": True}))
+    textos = [p.text for p in d.paragraphs]
+    assert textos.count("Contenido") == 1
+    titulo = next(p for p in d.paragraphs if p.text == "Contenido")
+    assert titulo.paragraph_format.page_break_before is True
+    assert titulo.paragraph_format.alignment == WD_ALIGN_PARAGRAPH.CENTER
+    assert titulo.runs and titulo.runs[0].bold is True
+    assert textos.index("Contenido") < textos.index("Resumen")
+    assert stats["indice_general"] == 1
+
+
+def test_indice_general_hipervinculos_marcadores_y_pageref():
+    d = _doc_con_secciones()
+    format_document(d, _cfg(portada={"activar": False}, indice_general={"activar": True}))
+    destinos = _destinos_toc(d)
+    assert set(destinos) == {"Introducción", "Antecedentes", "Detalle"}
+    for texto, ancla in destinos.items():
+        assert ancla.startswith("_apa_seccion_")
+        titulo = next(p for p in d.paragraphs if p.text.strip() == texto)
+        nombres = [bs.get(qn("w:name")) for bs in titulo._p.findall(qn("w:bookmarkStart"))]
+        assert ancla in nombres
+    instr = " ".join(d.element.body.xpath('.//w:instrText/text()'))
+    for ancla in destinos.values():
+        assert f"PAGEREF {ancla}" in instr
+    assert "updateFields" in d.settings.element.xml
+
+
+def test_indice_general_sangria_por_nivel_y_puntos_guia():
+    d = _doc_con_secciones()
+    format_document(d, _cfg(portada={"activar": False}, indice_general={"activar": True}))
+    esperado = {"Introducción": 0.0, "Antecedentes": 0.5, "Detalle": 1.0}
+    for texto, pulgadas in esperado.items():
+        linea = _linea_toc(d, texto)
+        assert linea.paragraph_format.left_indent == Inches(pulgadas)
+        tabs = list(linea.paragraph_format.tab_stops)
+        assert len(tabs) == 1
+        assert tabs[0].alignment == WD_TAB_ALIGNMENT.RIGHT
+        assert tabs[0].leader == WD_TAB_LEADER.DOTS
+
+
+def test_indice_general_excluye_resumen_referencias_y_si_mismo():
+    d = _doc_con_secciones()
+    format_document(d, _cfg(portada={"activar": False}, indice_general={"activar": True}))
+    destinos = _destinos_toc(d)
+    assert "Resumen" not in destinos
+    assert "Referencias" not in destinos
+    assert "Contenido" not in destinos
+
+
+def test_indice_general_respeta_niveles():
+    d = _doc_con_secciones()
+    format_document(
+        d, _cfg(portada={"activar": False},
+                indice_general={"activar": True, "niveles": 1}))
+    destinos = _destinos_toc(d)
+    assert "Introducción" in destinos
+    assert "Antecedentes" not in destinos
+    assert "Detalle" not in destinos
+
+
+def test_indice_general_sin_titulos_no_inserta_nada():
+    d = Document()
+    d.add_paragraph("Solo texto, sin títulos.")
+    stats = format_document(
+        d, _cfg(portada={"activar": False}, indice_general={"activar": True}))
+    assert "Contenido" not in [p.text for p in d.paragraphs]
+    assert stats["indice_general"] == 0
+
+
+def test_indice_general_solo_resumen_y_referencias_no_inserta():
+    d = Document()
+    d.add_heading("Resumen", level=1)
+    d.add_paragraph("Resumen breve.")
+    d.add_heading("Referencias", level=1)
+    d.add_paragraph("García, A. (2021). Título.")
+    stats = format_document(
+        d, _cfg(portada={"activar": False}, indice_general={"activar": True}))
+    assert "Contenido" not in [p.text for p in d.paragraphs]
+    assert stats["indice_general"] == 0
+
+
+def test_indice_general_idempotente():
+    d = _doc_con_secciones()
+    cfg = _cfg(portada={"activar": False}, indice_general={"activar": True})
+    primero = format_document(d, cfg)
+    segundo = format_document(d, cfg)
+    assert [p.text for p in d.paragraphs].count("Contenido") == 1
+    assert len(_destinos_toc(d)) == 3
+    assert primero["indice_general"] == 1
+    assert segundo["indice_general"] == 0
+    for texto in ("Introducción", "Antecedentes", "Detalle"):
+        titulo = next(p for p in d.paragraphs if p.text.strip() == texto)
+        marcadores = [
+            bs for bs in titulo._p.findall(qn("w:bookmarkStart"))
+            if (bs.get(qn("w:name")) or "").startswith("_apa_seccion_")
+        ]
+        assert len(marcadores) == 1
+
+
+def test_indice_general_antes_del_indice_de_tablas():
+    d = Document()
+    d.add_paragraph("Mi título de prueba", style="Title")
+    d.add_heading("Resumen", level=1)
+    d.add_paragraph("Resumen breve.")
+    d.add_heading("Introducción", level=1)
+    tabla = d.add_table(rows=1, cols=1)
+    tabla.cell(0, 0).text = "x"
+    stats = format_document(
+        d, _cfg(portada={"activar": False},
+                indice_general={"activar": True},
+                tablas_figuras={"indice_tablas": True}))
+    textos = [p.text for p in d.paragraphs]
+    assert textos.index("Contenido") < textos.index("Resumen")
+    assert textos.index("Resumen") < textos.index("Índice de tablas")
+    assert textos.index("Índice de tablas") < textos.index("Introducción")
+    assert stats["indice_general"] == 1
+    assert stats["indices_generados"] == 1
+
+
+def test_indice_general_despues_de_la_portada():
+    d = Document()
+    d.add_paragraph("Mi título de prueba", style="Title")
+    d.add_heading("Introducción", level=1)
+    d.add_paragraph("Texto.")
+    format_document(d, _cfg(indice_general={"activar": True}))
+    textos = [p.text for p in d.paragraphs]
+    assert textos.index("Contenido") > 0
+    assert textos.index("Contenido") < textos.index("Introducción")
+
+
+def test_config_indice_general_defaults():
+    cfg = load_config()
+    assert cfg["indice_general"] == {
+        "activar": False,
+        "titulo": "Contenido",
+        "niveles": 3,
+    }
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"indice_general": {"activar": "sí"}},
+        {"indice_general": {"titulo": ""}},
+        {"indice_general": {"niveles": 0}},
+        {"indice_general": {"niveles": "3"}},
+        {"indice_general": {"niveles": True}},
+    ],
+)
+def test_config_indice_general_invalida(over):
+    with pytest.raises(ValueError):
+        load_config(overrides=over)
+
+
+def test_indice_general_desactivado_por_defecto():
+    d = _doc_con_secciones()
+    stats = format_document(d, _cfg(portada={"activar": False}))
+    assert "Contenido" not in [p.text for p in d.paragraphs]
+    assert stats["indice_general"] == 0
+
+
+def test_indice_general_con_portada_y_resumen():
+    d = _doc_con_secciones()
+    format_document(d, _cfg(indice_general={"activar": True}))
+    textos = [p.text for p in d.paragraphs]
+    assert textos.index("Contenido") > 0
+    assert textos.index("Contenido") < textos.index("Resumen")
+
+
+def test_indice_general_antes_del_indice_de_tablas_sin_resumen():
+    d = Document()
+    d.add_paragraph("Mi título de prueba", style="Title")
+    d.add_heading("Introducción", level=1)
+    tabla = d.add_table(rows=1, cols=1)
+    tabla.cell(0, 0).text = "x"
+    stats = format_document(
+        d, _cfg(indice_general={"activar": True},
+                tablas_figuras={"indice_tablas": True}))
+    textos = [p.text for p in d.paragraphs]
+    assert textos.index("Contenido") < textos.index("Índice de tablas")
+    assert textos.index("Índice de tablas") < textos.index("Introducción")
+    assert stats["indice_general"] == 1
+    assert stats["indices_generados"] == 1

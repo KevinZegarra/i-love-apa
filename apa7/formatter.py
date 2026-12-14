@@ -22,7 +22,7 @@ from docx.text.run import Run
 
 from .config import deep_merge, load_config
 from .convert import text_to_document
-from .rotulos import aplicar_rotulos
+from .rotulos import _Marcadores, aplicar_rotulos
 
 MARKER = "apa7-formatter"
 BLACK = RGBColor(0, 0, 0)
@@ -599,6 +599,89 @@ def _insertar_indice(doc, cfg, anchor, tipo: str, titulo: str, entradas) -> None
         _add_field(linea, f"PAGEREF {marcador} \\h", cfg)
 
 
+def _marcar_titulo(p: Paragraph, marcadores: _Marcadores) -> str:
+    """Pone un marcador interno al título (o reutiliza el que ya tenga)."""
+    for bs in p._p.findall(qn("w:bookmarkStart")):
+        nombre = bs.get(qn("w:name")) or ""
+        if nombre.startswith("_apa_seccion_"):
+            return nombre
+    identificador = marcadores.id()
+    nombre = marcadores.nombre("seccion", identificador)
+    inicio = OxmlElement("w:bookmarkStart")
+    inicio.set(qn("w:id"), str(identificador))
+    inicio.set(qn("w:name"), nombre)
+    posicion = 1 if p._p.pPr is not None else 0
+    p._p.insert(posicion, inicio)
+    fin = OxmlElement("w:bookmarkEnd")
+    fin.set(qn("w:id"), str(identificador))
+    p._p.append(fin)
+    return nombre
+
+
+def _insertar_indice_general(doc, cfg, items, abs_titles, ref_titles, cuerpo_titulo) -> int:
+    """Inserta el índice general (contenido) antes del resumen o del primer título."""
+    opciones = cfg.get("indice_general") or {}
+    if not opciones.get("activar"):
+        return 0
+    titulo = str(opciones.get("titulo") or "").strip()
+    niveles = opciones.get("niveles")
+    if not titulo or not isinstance(niveles, int) or isinstance(niveles, bool) or niveles <= 0:
+        return 0
+    if _norm(titulo) in {_norm(p.text) for p in doc.paragraphs}:
+        return 0
+
+    excluir = abs_titles | ref_titles | {_norm(titulo)}
+    entradas = [
+        (p, level)
+        for p, kind, level in items
+        if kind == "heading"
+        and 1 <= level <= niveles
+        and _norm(p.text) not in excluir
+        and p.text.strip()
+    ]
+    if not entradas:
+        return 0
+
+    ancla = next(
+        (p for p, kind, _ in items
+         if kind == "heading" and _norm(p.text) in abs_titles), None)
+    if ancla is None and cuerpo_titulo is not None:
+        ancla = cuerpo_titulo
+    if ancla is None:
+        ancla = next(
+            (p for p, kind, level in items
+             if kind == "heading" and level == 1
+             and _norm(p.text) not in ref_titles and p.text.strip()), None)
+    if ancla is None:
+        ancla = entradas[0][0]
+
+    spacing = cfg["parrafo"]["interlineado"]
+    estilo_titulo = _estilo_titulo1(doc)
+    encabezado = ancla.insert_paragraph_before(style=estilo_titulo)
+    _layout(encabezado, align=CENTER, spacing=spacing, keep_next=True, page_break=True)
+    run = encabezado.add_run(titulo)
+    _run_font(run, cfg, bold=True, italic=False)
+
+    sec = doc.sections[0]
+    usable = sec.page_width - sec.left_margin - sec.right_margin
+    estilo = _estilo_indice(doc)
+    marcadores = _Marcadores(doc)
+    for p, level in entradas:
+        marcador = _marcar_titulo(p, marcadores)
+        linea = ancla.insert_paragraph_before(style=estilo)
+        _layout(linea, align=LEFT, left=0.5 * (level - 1), spacing=spacing)
+        linea.paragraph_format.tab_stops.add_tab_stop(
+            usable, WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+        texto = re.sub(r"\s+", " ", p.text).strip()
+        _hipervinculo(linea, marcador, texto, cfg)
+        tab = linea.add_run()
+        _run_font(tab, cfg)
+        tab.add_tab()
+        _add_field(linea, f"PAGEREF {marcador} \\h", cfg)
+    _activar_update_fields(doc)
+    return 1
+
+
 def _insertar_indices(doc, cfg, items, abs_titles, body_start, cuerpo_titulo) -> int:
     tf = cfg.get("tablas_figuras") or {}
     if not (tf.get("indice_tablas") or tf.get("indice_figuras")):
@@ -631,6 +714,7 @@ def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
     """Formatea `doc` (python-docx Document) in situ y devuelve un resumen."""
     stats: Counter = Counter()
     stats["citas_en_bloque_automaticas"] = 0
+    stats["indice_general"] = 0
     already = MARKER in (doc.core_properties.comments or "")
     abs_titles = {_norm(t) for t in cfg["resumen"]["titulos"]}
     ref_titles = {_norm(t) for t in cfg["referencias"]["titulos"]}
@@ -693,6 +777,10 @@ def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
             bt.paragraph_format.page_break_before = True
             cuerpo_titulo = bt
             stats["titulo_repetido_en_cuerpo"] = 1
+
+    # ---- índice general (contenido)
+    stats["indice_general"] = _insertar_indice_general(
+        doc, cfg, items, abs_titles, ref_titles, cuerpo_titulo)
 
     # ---- índices de tablas y figuras
     stats["indices_generados"] = _insertar_indices(

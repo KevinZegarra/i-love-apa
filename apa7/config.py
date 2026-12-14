@@ -31,6 +31,7 @@ DEFAULTS: dict = {
     },
     "encabezado": {"numero_pagina": True, "titulo_corto": ""},
     "resumen": {"titulos": ["resumen", "abstract"], "nueva_pagina": True},
+    "indice_general": {"activar": False, "titulo": "Contenido", "niveles": 3},
     "referencias": {
         "titulos": [
             "referencias",
@@ -122,6 +123,17 @@ def validate(cfg: dict) -> None:
         raise ValueError("fuente.tamano debe ser mayor que 0")
     if cfg["idioma"] not in ("es", "en"):
         raise ValueError("idioma debe ser 'es' o 'en'")
+    ig = cfg["indice_general"]
+    if not isinstance(ig.get("activar"), bool):
+        raise ValueError("indice_general.activar debe ser true o false")
+    titulo = ig.get("titulo")
+    if not isinstance(titulo, str) or not titulo.strip():
+        raise ValueError("indice_general.titulo no puede estar vacío")
+    niveles = ig.get("niveles")
+    if not isinstance(niveles, int) or isinstance(niveles, bool):
+        raise ValueError("indice_general.niveles debe ser un entero")
+    if niveles <= 0:
+        raise ValueError("indice_general.niveles debe ser mayor que cero")
     tf = cfg["tablas_figuras"]
     for clave in ("rotulos", "indice_tablas", "indice_figuras", "autonombrar"):
         if not isinstance(tf.get(clave), bool):

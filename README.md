@@ -24,6 +24,7 @@ con perfiles YAML o con opciones de línea de comandos.
 | Referencias | Página propia, sangría francesa de 0.5", ordenadas alfabéticamente |
 | Tablas | Fuente APA, interlineado sencillo y bordes horizontales (arriba, bajo el encabezado y abajo, sin verticales); las tablas Markdown con barras también se convierten |
 | Rótulos de tablas y figuras | "Tabla N" / "Figura N" en negrita y título en cursiva, encima del elemento; numeración con campo `SEQ` y marcador para el índice |
+| Índice general | Página propia después de la portada: títulos de nivel 1–3 con sangría por nivel, puntos guía, hipervínculo y número de página (`PAGEREF`); excluye Resumen, Referencias y el propio "Contenido" |
 | Índices de tablas y figuras | Página propia, entradas con puntos guía, hipervínculo al rótulo y número de página (`PAGEREF`) |
 | Detección para la interfaz | `detectar_elementos()` propone títulos para tablas y figuras sin modificar el documento |
 | Listas, figuras, leyendas | Fuente, color e interlineado corregidos |
@@ -109,6 +110,10 @@ fuente: {nombre: Arial, tamano: 11}
 parrafo: {interlineado: 1.5, justificado: true}
 referencias: {ordenar_alfabeticamente: false}
 portada: {activar: false}
+indice_general:
+  activar: true
+  titulo: "Contenido"
+  niveles: 3
 tablas_figuras:
   rotulos: true
   titulos_tablas: {1: "Resultados", 2: "Participantes"}
@@ -137,6 +142,28 @@ El título se toma en este orden:
    `autonombrar: false`, los elementos sin título no reciben rótulo.
 
 `rotulos: false` desactiva por completo los rótulos.
+
+### Índice general (contenido)
+
+Con `indice_general.activar: true` se inserta una tabla de contenido en página propia
+después de la portada y antes del Resumen (o del primer título de nivel 1 si no hay
+resumen), con este formato:
+
+- Una línea por título de nivel 1 hasta `niveles`, con sangría de 0.5" por nivel
+  (nivel 1 sin sangría, nivel 2 con 0.5", nivel 3 con 1").
+- Cada título recibe un marcador interno `_apa_seccion_N` y la línea es un hipervínculo
+  a ese marcador, con puntos guía y un campo `PAGEREF` para el número de página.
+- No se incluyen el Resumen, las Referencias ni el propio título del índice.
+- Si no hay títulos que indexar, no se inserta nada. Reformatear el mismo documento no
+  duplica el índice.
+- Los índices de tablas y figuras se insertan después de este índice.
+
+```yaml
+indice_general:
+  activar: true          # false por defecto
+  titulo: "Contenido"    # encabezado del índice
+  niveles: 3             # incluye títulos de nivel 1..niveles
+```
 
 ### Índices de tablas y figuras
 
