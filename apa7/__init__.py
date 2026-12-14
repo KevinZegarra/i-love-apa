@@ -1,4 +1,5 @@
 """Formateador automático APA 7 para documentos de Word."""
+from .bibliografia import importar_bibliografia
 from .citas import analizar_citas
 from .config import load_config
 from .formatter import format_document, format_file
@@ -16,5 +17,6 @@ __all__ = [
     "formatear_referencia",
     "ordenar_referencias",
     "buscar_doi",
+    "importar_bibliografia",
 ]
 __version__ = "0.1.0"

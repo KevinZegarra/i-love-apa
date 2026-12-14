@@ -290,6 +290,34 @@ con "Mc" antes de "Me". `buscar_doi` consulta la API pública de Crossref y
 devuelve un diccionario con `tipo` y los datos; acepta `obtener` para inyectar
 una respuesta simulada en las pruebas.
 
+### Importar bibliografías BibTeX y RIS
+
+La interfaz puede importar una bibliografía exportada de Zotero, Mendeley u otro
+gestor y convertirla en datos listos para `formatear_referencia`:
+
+```python
+from apa7 import formatear_referencia, importar_bibliografia
+
+elementos = importar_bibliografia(texto_bibtex)  # detecta BibTeX o RIS
+for elemento in elementos:
+    if "error" in elemento:
+        print(elemento["error"])
+        continue
+    referencia = formatear_referencia(elemento["tipo"], elemento["datos"])
+    print(referencia["texto"])
+```
+
+`importar_bibliografia(texto, formato=None)` acepta el contenido como cadena.
+`formato` puede ser `"bibtex"`, `"bib"`, `"ris"` o `None` para detectarlo por el
+contenido. Admite BibTeX (`@article`, `@book`, `@inproceedings`, `@phdthesis`,
+`@mastersthesis`, `@techreport`, `@misc`, `@online`) y RIS (`TY`, `AU`, `PY`/`Y1`,
+`TI`/`T1`, `JO`/`JF`/`T2`, `VL`, `IS`, `SP`/`EP`, `PB`, `DO`, `UR`, `ET`).
+Los autores pueden venir como `Apellido, Nombre` o `Nombre Apellido`; se
+interpretan las llaves de agrupación y los acentos LaTeX básicos (`{\'a}` → á,
+`\~n` → ñ). Cada elemento devuelto es `{"tipo": ..., "datos": {...}}`; si una
+entrada no se puede interpretar, incluye además `"error"` y no interrumpe el
+resto de la importación.
+
 ### Revisión de advertencias APA 7
 
 La interfaz puede revisar el documento y mostrar advertencias sin modificarlo:
