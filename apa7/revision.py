@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .citas import _analizar, _clave_anio
 from .config import load_config
-from .formatter import _classify, _norm
+from .formatter import _classify, _norm, _partir_cita
 from .indices import _cargar
 
 _ORDEN = {"error": 0, "aviso": 1, "info": 2}
@@ -282,16 +282,10 @@ def _cita_larga_sin_bloque(ctx: dict) -> list[dict]:
         ).strip().casefold()
         if tipo != "body" or estilo in bloque:
             continue
-        texto = parrafo.text.strip()
-        if len(texto) < 2:
+        datos = _partir_cita(parrafo.text)
+        if datos is None:
             continue
-        entre_comillas = (
-            (texto[0] in "\"“" and texto[-1] in "\"”")
-            or (texto[0] == "'" and texto[-1] == "'")
-        )
-        if not entre_comillas:
-            continue
-        palabras = len(texto[1:-1].split())
+        palabras = len(datos["interior"].split())
         if palabras >= minimo:
             advertencias.append(_advertencia(
                 "cita_larga_sin_bloque", "aviso", "redaccion",

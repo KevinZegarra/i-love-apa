@@ -20,7 +20,7 @@ con perfiles YAML o con opciones de línea de comandos.
 | Título repetido | Se repite en la primera página del cuerpo, centrado y en negrita |
 | Número de página | Arriba a la derecha en todas las páginas; en modo `profesional` lleva además el encabezado corto |
 | Resumen | Página propia, sin sangría; "Palabras clave" con sangría |
-| Cita en bloque | Estilo "Cita"/"Quote": sangría de 0.5 pulgadas, sin cursiva |
+| Cita en bloque | Estilo "Cita"/"Quote", o detección automática si el párrafo empieza y cierra con comillas: sangría de 0.5 pulgadas, sin cursiva |
 | Referencias | Página propia, sangría francesa de 0.5", ordenadas alfabéticamente |
 | Tablas | Fuente APA, interlineado sencillo y bordes horizontales (arriba, bajo el encabezado y abajo, sin verticales); las tablas Markdown con barras también se convierten |
 | Rótulos de tablas y figuras | "Tabla N" / "Figura N" en negrita y título en cursiva, encima del elemento; numeración con campo `SEQ` y marcador para el índice |
@@ -30,6 +30,19 @@ con perfiles YAML o con opciones de línea de comandos.
 
 Detecta los títulos por **estilo de Word** (Título, Título 1–5) y también por texto exacto
 para "Resumen", "Abstract", "Referencias", "Bibliografía" y "References".
+
+Si un párrafo empieza con comillas rectas o tipográficas (`"…"` o `“…”`), cierra
+antes de una cita final opcional y el texto citado tiene al menos
+`cita_en_bloque.min_palabras` palabras (40 por defecto), se convierte en cita en
+bloque: se quitan las comillas, se aplica sangría izquierda de 0.5", sin sangría
+de primera línea y sin cursiva, y la cita final queda después del punto final.
+Si hay comillas en medio del texto, el párrafo no se toca. Se puede desactivar con:
+
+```yaml
+cita_en_bloque:
+  detectar_automaticamente: false  # true por defecto
+  min_palabras: 40
+```
 
 ## Instalación
 
@@ -258,7 +271,7 @@ Reglas incluidas (las de citas usan `analizar_citas`):
 | `falta_referencias` | aviso | Documento sin sección de referencias |
 | `resumen_longitud` | aviso | Resumen fuera de `resumen_min_palabras`–`resumen_max_palabras` |
 | `titulos_saltados` | aviso | Salto de nivel en los títulos (por ejemplo, 1 → 3) |
-| `cita_larga_sin_bloque` | aviso | Párrafo entre comillas con `cita_larga_palabras` o más sin cita en bloque |
+| `cita_larga_sin_bloque` | aviso | Cita entre comillas (aunque la cita final quede fuera) con `cita_larga_palabras` o más sin cita en bloque |
 | `parrafo_muy_largo` | info | Párrafo con más de `parrafo_max_palabras` palabras |
 | `ampersand_en_espanol` | info | `&` dentro de una cita con `idioma: es` |
 | `espacios_dobles` | info | Dos o más espacios seguidos en un párrafo |
@@ -289,7 +302,7 @@ revision:
 
 1. Usa los **estilos de Word** (Título 1, Título 2…) en vez de poner negrita a mano.
 2. Escribe "Resumen" / "Referencias" como título en una línea propia.
-3. Pon las citas largas (40 palabras o más) con el estilo **Cita**.
+3. Las citas largas se detectan solas si empiezan y cierran con comillas; también puedes usar el estilo **Cita**.
 4. Una referencia por párrafo; las cursivas del título de la obra se respetan.
 5. En Markdown puedes usar tablas con barras (`| Edad | Género |` y la línea `|---|---|`);
    se convierten en tablas de Word.

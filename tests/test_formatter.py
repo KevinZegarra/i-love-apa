@@ -256,6 +256,163 @@ def test_cita_en_bloque_sin_cursiva(tmp_path):
     assert all(r.font.italic is False for r in q.runs)
 
 
+def _palabras(n: int, base: str = "palabra") -> str:
+    return " ".join([base] * n)
+
+
+def _formatear_con_cita(texto: str, **over):
+    d = Document()
+    p = d.add_paragraph(texto)
+    cfg = _cfg(portada={"activar": False}, **over)
+    stats = format_document(d, cfg)
+    return p, stats
+
+
+def test_cita_automatica_comillas_rectas_con_cita_final():
+    palabras = _palabras(50)
+    p, stats = _formatear_con_cita(f'"{palabras}" (García, 2021, p. 14).')
+
+    assert p.text == f"{palabras}. (García, 2021, p. 14)"
+    assert p.paragraph_format.left_indent == Inches(0.5)
+    assert p.paragraph_format.first_line_indent == Inches(0)
+    assert p.paragraph_format.right_indent == Inches(0)
+    assert p.style.name.casefold() in _cfg()["cita_en_bloque"]["estilos"]
+    assert all(r.font.italic is False for r in p.runs)
+    assert stats["citas_en_bloque_automaticas"] == 1
+    assert stats["citas_en_bloque"] == 1
+
+
+def test_cita_automatica_tipografica_sin_cita_final():
+    palabras = _palabras(40)
+    p, stats = _formatear_con_cita(f"“{palabras}”")
+
+    assert p.text == palabras
+    assert p.paragraph_format.left_indent == Inches(0.5)
+    assert p.paragraph_format.first_line_indent == Inches(0)
+    assert stats["citas_en_bloque_automaticas"] == 1
+
+
+def test_cita_automatica_punto_fuera_de_comillas():
+    palabras = _palabras(40)
+    p, _ = _formatear_con_cita(f"“{palabras}”.")
+
+    assert p.text == f"{palabras}."
+
+
+@pytest.mark.parametrize("palabras,convertida", [(39, False), (40, True)])
+def test_cita_automatica_umbral(palabras, convertida):
+    texto = f'"{_palabras(palabras)}" (García, 2021, p. 14).'
+    p, stats = _formatear_con_cita(texto)
+
+    assert (stats["citas_en_bloque_automaticas"] == 1) is convertida
+    if convertida:
+        assert p.text == f"{_palabras(palabras)}. (García, 2021, p. 14)"
+        assert p.paragraph_format.first_line_indent == Inches(0)
+    else:
+        assert p.text == texto
+        assert p.paragraph_format.first_line_indent == Inches(0.5)
+        assert p.paragraph_format.left_indent == Inches(0)
+
+
+def test_frase_corta_entre_comillas_no_se_convierte():
+    texto = 'El autor menciona "frase breve" en el texto.'
+    p, stats = _formatear_con_cita(texto)
+
+    assert p.text == texto
+    assert stats["citas_en_bloque_automaticas"] == 0
+    assert p.paragraph_format.first_line_indent == Inches(0.5)
+
+
+def test_comillas_en_medio_no_se_convierte():
+    texto = '"' + _palabras(45) + ' "otra" ' + '" (García, 2021, p. 14).'
+    p, stats = _formatear_con_cita(texto)
+
+    assert p.text == texto
+    assert stats["citas_en_bloque_automaticas"] == 0
+
+
+def test_cita_automatica_idempotente():
+    palabras = _palabras(45)
+    d = Document()
+    p = d.add_paragraph(f'"{palabras}" (García, 2021, p. 14).')
+    cfg = _cfg(portada={"activar": False})
+
+    format_document(d, cfg)
+    primero = p.text
+    stats = format_document(d, cfg)
+
+    assert p.text == primero
+    assert p.paragraph_format.left_indent == Inches(0.5)
+    assert p.paragraph_format.first_line_indent == Inches(0)
+    assert stats["citas_en_bloque_automaticas"] == 0
+    assert stats["citas_en_bloque"] == 1
+
+
+def test_cita_automatica_desactivada():
+    texto = f'"{_palabras(45)}" (García, 2021, p. 14).'
+    p, stats = _formatear_con_cita(
+        texto, cita_en_bloque={"detectar_automaticamente": False})
+
+    assert p.text == texto
+    assert stats["citas_en_bloque_automaticas"] == 0
+    assert p.paragraph_format.first_line_indent == Inches(0.5)
+
+
+def test_cita_automatica_min_palabras_configurable():
+    palabras = _palabras(12)
+    p, stats = _formatear_con_cita(
+        f'"{palabras}"', cita_en_bloque={"min_palabras": 10})
+
+    assert p.text == palabras
+    assert stats["citas_en_bloque_automaticas"] == 1
+
+
+def test_cita_automatica_no_toca_estilo_quote():
+    texto = f'"{_palabras(45)}"'
+    d = Document()
+    p = d.add_paragraph(texto, style="Quote")
+    stats = format_document(d, _cfg(portada={"activar": False}))
+
+    assert p.text == texto
+    assert stats["citas_en_bloque_automaticas"] == 0
+
+
+def test_cita_automatica_en_docx(tmp_path):
+    palabras = _palabras(45)
+    src = tmp_path / "entrada.docx"
+    d = Document()
+    d.add_paragraph(f'"{palabras}" (García, 2021, p. 14).')
+    d.save(src)
+    out = tmp_path / "salida.docx"
+
+    stats = format_file(src, out, _cfg(portada={"activar": False}))
+    p = Document(out).paragraphs[0]
+
+    assert p.text == f"{palabras}. (García, 2021, p. 14)"
+    assert p.paragraph_format.left_indent == Inches(0.5)
+    assert stats["citas_en_bloque_automaticas"] == 1
+
+
+def test_config_cita_en_bloque_defaults():
+    cfg = load_config()
+    assert cfg["cita_en_bloque"]["detectar_automaticamente"] is True
+    assert cfg["cita_en_bloque"]["min_palabras"] == 40
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"cita_en_bloque": {"detectar_automaticamente": "sí"}},
+        {"cita_en_bloque": {"min_palabras": 0}},
+        {"cita_en_bloque": {"min_palabras": True}},
+        {"cita_en_bloque": {"min_palabras": "40"}},
+    ],
+)
+def test_config_cita_en_bloque_invalida(over):
+    with pytest.raises(ValueError):
+        load_config(overrides=over)
+
+
 def test_rotulo_tabla_nueva_con_titulo_manual():
     d = Document()
     table = d.add_table(rows=1, cols=1)

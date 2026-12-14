@@ -151,6 +151,51 @@ def test_cita_larga_sin_bloque(tmp_path):
     assert _ids(revisar_documento(ruta)) == ["cita_larga_sin_bloque"]
 
 
+def _cita_entre_comillas(palabras: int, abre: str = '"', cierra: str = '"',
+                         final: str = "") -> str:
+    return f"{abre}{_palabras(palabras, 'palabra')}{cierra}{final}"
+
+
+@pytest.mark.parametrize("abre,cierra", [('"', '"'), ("“", "”")])
+@pytest.mark.parametrize("final", ["", ".", " (García, 2021, p. 14)."])
+@pytest.mark.parametrize("palabras,avisa", [(39, False), (40, True), (50, True)])
+def test_cita_larga_con_cierre_y_cita_final(tmp_path, abre, cierra, final,
+                                            palabras, avisa):
+    texto = _cita_entre_comillas(palabras, abre, cierra, final)
+    ids = _ids(revisar_documento(_limpio(tmp_path, extra=texto)))
+    assert ("cita_larga_sin_bloque" in ids) is avisa
+
+
+def test_cita_con_comillas_en_medio_no_avisa(tmp_path):
+    texto = f"“{_palabras(45, 'palabra')} \"otra\"” (García, 2021, p. 14)."
+    ids = _ids(revisar_documento(_limpio(tmp_path, extra=texto)))
+    assert "cita_larga_sin_bloque" not in ids
+
+
+def test_frase_corta_entre_comillas_en_cuerpo_no_avisa(tmp_path):
+    ruta = _limpio(
+        tmp_path,
+        extra='El autor usa la frase "frase breve" como ejemplo.',
+    )
+    assert _ids(revisar_documento(ruta)) == []
+
+
+def test_comillas_al_inicio_con_texto_fuera_no_avisa(tmp_path):
+    ruta = _limpio(tmp_path, extra='"frase breve" es un ejemplo.')
+    assert _ids(revisar_documento(ruta)) == []
+
+
+def test_cita_larga_en_estilo_quote_no_avisa(tmp_path):
+    doc = Document()
+    doc.add_paragraph(f"“{_palabras(45, 'palabra')}”", style="Quote")
+    doc.add_paragraph("Referencias")
+    doc.add_paragraph(REF_LIMPIA)
+    ruta = tmp_path / "cita.docx"
+    doc.save(ruta)
+    ids = _ids(revisar_documento(ruta))
+    assert "cita_larga_sin_bloque" not in ids
+
+
 def test_parrafo_muy_largo(tmp_path):
     ruta = _limpio(tmp_path, extra=_palabras(351, "palabra") + ".")
     assert _ids(revisar_documento(ruta)) == ["parrafo_muy_largo"]

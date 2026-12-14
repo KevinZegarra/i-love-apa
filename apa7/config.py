@@ -45,6 +45,8 @@ DEFAULTS: dict = {
     "cita_en_bloque": {
         "estilos": ["quote", "block text", "cita", "cita en bloque", "intense quote"],
         "sangria_pulgadas": 0.5,
+        "detectar_automaticamente": True,
+        "min_palabras": 40,
     },
     "tablas": {"interlineado": 1.0},
     "tablas_figuras": {
@@ -147,6 +149,17 @@ def validate(cfg: dict) -> None:
             "revision.resumen_min_palabras debe ser menor que "
             "revision.resumen_max_palabras"
         )
+
+    cita = cfg["cita_en_bloque"]
+    if not isinstance(cita.get("detectar_automaticamente"), bool):
+        raise ValueError(
+            "cita_en_bloque.detectar_automaticamente debe ser true o false"
+        )
+    minimo = cita.get("min_palabras")
+    if not isinstance(minimo, int) or isinstance(minimo, bool):
+        raise ValueError("cita_en_bloque.min_palabras debe ser un entero")
+    if minimo <= 0:
+        raise ValueError("cita_en_bloque.min_palabras debe ser mayor que cero")
 
 
 def load_config(path: str | Path | None = None, overrides: dict | None = None) -> dict:

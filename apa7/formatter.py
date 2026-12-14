@@ -285,6 +285,132 @@ def _classify(p: Paragraph, cfg, special_titles: set[str]) -> tuple[str, int]:
     return "body", 0
 
 
+# --------------------------------------------------------------------------- cita en bloque
+_ABRE_CITA = "\"“«"
+_CIERRA_CITA = "\"”»"
+_CITA_FINAL = re.compile(r"^(?P<cita>\([^()]*\))?\s*(?P<fin>[.!?])?$")
+
+
+def _partir_cita(texto: str) -> dict | None:
+    """Separa un párrafo que empieza por comillas y cierra antes de una cita final.
+
+    Devuelve el texto interior y las posiciones (en ``texto``) necesarias para
+    quitar las comillas sin perder el formato de los runs. Devuelve ``None`` si
+    el párrafo no tiene esa forma o si hay comillas en medio.
+    """
+    apertura = len(texto) - len(texto.lstrip())
+    if apertura >= len(texto) or texto[apertura] not in _ABRE_CITA:
+        return None
+    posiciones = [i for i, c in enumerate(texto) if c in "\"“”«»"]
+    if len(posiciones) != 2 or posiciones[0] != apertura:
+        return None
+    cierre = posiciones[1]
+    if texto[cierre] not in _CIERRA_CITA:
+        return None
+    cola = texto[cierre + 1:].strip()
+    coincidencia = _CITA_FINAL.fullmatch(cola)
+    if coincidencia is None:
+        return None
+    crudo = texto[apertura + 1:cierre]
+    interior = crudo.strip()
+    if not interior:
+        return None
+    cita = coincidencia.group("cita") or ""
+    fin = coincidencia.group("fin") or ""
+    cita_inicio = texto.find(cita, cierre + 1) if cita else None
+    if cita and cita_inicio < 0:
+        return None
+    fin_inicio = texto.find(fin, cierre + 1) if fin else None
+    return {
+        "interior": interior,
+        "inicio": apertura + 1 + (len(crudo) - len(crudo.lstrip())),
+        "cita": cita,
+        "cita_inicio": cita_inicio,
+        "fin": fin,
+        "fin_inicio": fin_inicio,
+    }
+
+
+def _estilo_cita(doc):
+    for nombre in ("Quote", "Cita", "Intense Quote", "Cita en bloque", "Block Text"):
+        estilo = _buscar_estilo(doc, nombre)
+        if estilo is not None:
+            return estilo
+    estilo = doc.styles.add_style("Quote", WD_STYLE_TYPE.PARAGRAPH)
+    base = _buscar_estilo(doc, "Normal")
+    if base is not None:
+        estilo.base_style = base
+    return estilo
+
+
+def _reescribir_runs(p: Paragraph, nuevo: str, origen: list[int | None]) -> None:
+    """Reescribe el texto del párrafo conservando el formato de cada carácter."""
+    runs = list(_runs(p))
+    if not runs:
+        return
+    dueno: list[int] = []
+    for k, run in enumerate(runs):
+        dueno.extend([k] * len(run.text))
+    cubos: list[list[str]] = [[] for _ in runs]
+    ultimo = 0
+    for caracter, indice in zip(nuevo, origen):
+        if indice is None:
+            destino = ultimo
+        else:
+            destino = dueno[indice] if indice < len(dueno) else ultimo
+            ultimo = destino
+        cubos[destino].append(caracter)
+    for run, caracteres in zip(runs, cubos):
+        run.text = "".join(caracteres)
+
+
+def _texto_cita_automatica(texto: str, minimo: int) -> tuple[str, list[int | None]] | None:
+    """Devuelve el texto sin comillas y el origen de cada carácter, o ``None``."""
+    datos = _partir_cita(texto)
+    if datos is None or len(datos["interior"].split()) < minimo:
+        return None
+    interior = datos["interior"]
+    nuevo: list[str] = []
+    origen: list[int | None] = []
+
+    def agregar(trozo: str, desde: int | None = None) -> None:
+        for desplazamiento, caracter in enumerate(trozo):
+            nuevo.append(caracter)
+            origen.append(None if desde is None else desde + desplazamiento)
+
+    if datos["cita"]:
+        recorte = len(interior) - len(interior.rstrip(" ,;:"))
+        cuerpo = interior[:len(interior) - recorte] if recorte else interior
+        agregar(cuerpo, datos["inicio"])
+        if not cuerpo.endswith((".", "!", "?", "…")):
+            agregar(".", None)
+        agregar(" ", None)
+        agregar(datos["cita"], datos["cita_inicio"])
+    else:
+        agregar(interior, datos["inicio"])
+        if datos["fin"] and not interior.endswith((".", "!", "?", "…")):
+            agregar(datos["fin"], datos["fin_inicio"])
+    return "".join(nuevo), origen
+
+
+def _convertir_cita_automatica(p: Paragraph, cfg, doc) -> bool:
+    if not cfg["cita_en_bloque"]["detectar_automaticamente"]:
+        return False
+    runs = list(_runs(p))
+    if not runs:
+        return False
+    convertida = _texto_cita_automatica(
+        "".join(run.text for run in runs),
+        cfg["cita_en_bloque"]["min_palabras"],
+    )
+    if convertida is None:
+        return False
+    nuevo, origen = convertida
+    _reescribir_runs(p, nuevo, origen)
+    p.style = _estilo_cita(doc)
+    return True
+
+
 # --------------------------------------------------------------------------- encabezado
 def _add_field(paragraph: Paragraph, instr: str, cfg) -> None:
     def make(kind=None, text=None, instr_text=None):
@@ -504,6 +630,7 @@ def _insertar_indices(doc, cfg, items, abs_titles, body_start, cuerpo_titulo) ->
 def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
     """Formatea `doc` (python-docx Document) in situ y devuelve un resumen."""
     stats: Counter = Counter()
+    stats["citas_en_bloque_automaticas"] = 0
     already = MARKER in (doc.core_properties.comments or "")
     abs_titles = {_norm(t) for t in cfg["resumen"]["titulos"]}
     ref_titles = {_norm(t) for t in cfg["referencias"]["titulos"]}
@@ -650,6 +777,11 @@ def format_document(doc, cfg: dict, nombre: str = "documento") -> dict:
                 kw = nt.startswith("palabras clave") or nt.startswith("keywords")
                 _layout(p, align=LEFT, first=first_indent if kw else 0.0, spacing=spacing)
                 stats["parrafos_resumen"] += 1
+            elif _convertir_cita_automatica(p, cfg, doc):
+                _layout(p, align=LEFT, left=quote_indent, first=0.0, spacing=spacing)
+                italic = False
+                stats["citas_en_bloque"] += 1
+                stats["citas_en_bloque_automaticas"] += 1
             else:
                 _layout(p, align=body_align, first=first_indent, spacing=spacing)
                 stats["parrafos"] += 1
