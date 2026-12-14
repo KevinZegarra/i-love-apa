@@ -56,6 +56,15 @@ def _sin_punto_final(texto) -> str:
     return _texto(texto).rstrip(".").rstrip()
 
 
+def _primero_limpio(*valores) -> str:
+    """Devuelve el primer valor con texto útil, sin punto final."""
+    for valor in valores:
+        limpio = _sin_punto_final(_texto(valor))
+        if limpio:
+            return limpio
+    return ""
+
+
 def _autor_con_punto(autor: str) -> str:
     """Asegura un solo punto al final del bloque de autores."""
     return autor if autor.endswith(".") else autor + "."
@@ -149,6 +158,17 @@ def _formatear_anio(datos: dict, idioma: str, web: bool = False) -> str:
     if fecha:
         return f"({anio}, {fecha})"
     return f"({anio})"
+
+
+def _sin_anio(datos: dict) -> bool:
+    """Indica si la referencia mostrará ``s. f.`` por falta de año."""
+    anio = _texto(datos.get("anio"))
+    if not anio:
+        return True
+    anio = anio.strip("()").strip()
+    if anio.endswith("."):
+        anio = anio[:-1]
+    return _clave(anio) in {"s f", "nd", "n d", "sin fecha"}
 
 
 def _ordinal_en(numero: int) -> str:
@@ -297,9 +317,7 @@ def _libro(datos: dict, idioma: str) -> list[dict]:
     anio = _formatear_anio(datos, idioma)
     titulo = _titulo(datos)
     edicion = _edicion(datos.get("edicion"), idioma)
-    editorial = _sin_punto_final(
-        _texto(datos.get("editorial")) or _texto(datos.get("organizacion"))
-    )
+    editorial = _primero_limpio(datos.get("editorial"), datos.get("organizacion"))
     partes: list[dict] = []
     if autor:
         _agregar(partes, f"{_autor_con_punto(autor)} ", False)
@@ -361,7 +379,7 @@ def _web(datos: dict, idioma: str) -> list[dict]:
     autor = _formatear_autores(datos, idioma)
     anio = _formatear_anio(datos, idioma, web=True)
     titulo = _titulo(datos)
-    sitio = _sin_punto_final(_texto(datos.get("sitio")))
+    sitio = _primero_limpio(datos.get("sitio"))
     partes: list[dict] = []
     if autor:
         _agregar(partes, f"{_autor_con_punto(autor)} ", False)
@@ -386,22 +404,23 @@ def _tesis(datos: dict, idioma: str) -> list[dict]:
     anio = _formatear_anio(datos, idioma)
     titulo = _titulo(datos)
     grado = _sin_punto_final(_texto(datos.get("grado")).strip("[]").strip())
-    institucion = _sin_punto_final(
-        _texto(datos.get("institucion")) or _texto(datos.get("organizacion"))
-    )
-    descripcion = grado
-    if institucion:
-        descripcion += f", {institucion}"
+    institucion = _primero_limpio(datos.get("institucion"), datos.get("organizacion"))
+    if grado and institucion:
+        descripcion = f"{grado}, {institucion}"
+    else:
+        descripcion = grado or institucion
     partes: list[dict] = []
     if autor:
         _agregar(partes, f"{_autor_con_punto(autor)} ", False)
         _agregar(partes, f"{anio}. ", False)
         _agregar(partes, titulo, True)
-        _agregar(partes, f" [{descripcion}].", False)
+        if descripcion:
+            _agregar(partes, f" [{descripcion}].", False)
     else:
         _agregar(partes, titulo, True)
         _agregar(partes, f". {anio}.", False)
-        _agregar(partes, f" [{descripcion}].", False)
+        if descripcion:
+            _agregar(partes, f" [{descripcion}].", False)
     localizador = _localizador(datos)
     if localizador:
         _agregar(partes, f" {localizador}", False)
@@ -412,10 +431,10 @@ def _informe(datos: dict, idioma: str) -> list[dict]:
     autor = _formatear_autores(datos, idioma)
     anio = _formatear_anio(datos, idioma)
     titulo = _titulo(datos)
-    editorial = _sin_punto_final(
-        _texto(datos.get("editorial"))
-        or _texto(datos.get("institucion"))
-        or _texto(datos.get("organizacion"))
+    editorial = _primero_limpio(
+        datos.get("editorial"),
+        datos.get("institucion"),
+        datos.get("organizacion"),
     )
     partes: list[dict] = []
     if autor:
@@ -445,12 +464,55 @@ _CONSTRUCTORES = {
 }
 
 
+def _advertencias(clave_tipo: str, datos: dict) -> list[str]:
+    """Avisos en español por datos recomendados que falten."""
+    avisos: list[str] = []
+    if not (datos.get("autores") or _texto(datos.get("organizacion"))):
+        avisos.append("Sin autor: el título pasa al inicio.")
+    if _sin_anio(datos):
+        if clave_tipo == "web":
+            avisos.append("Sin fecha de publicación: se usó «s. f.».")
+        else:
+            avisos.append("Sin año: se usó «s. f.».")
+    if clave_tipo == "libro":
+        if not _primero_limpio(datos.get("editorial"), datos.get("organizacion")):
+            avisos.append("Falta la editorial.")
+    elif clave_tipo == "articulo":
+        if not _texto(datos.get("volumen")):
+            avisos.append("Falta el volumen.")
+        if not _texto(datos.get("paginas")):
+            avisos.append("Faltan las páginas.")
+        if not _normalizar_doi(datos.get("doi")):
+            avisos.append("Falta el DOI (recomendado si existe).")
+    elif clave_tipo == "web":
+        if not _primero_limpio(datos.get("sitio")):
+            avisos.append("Falta el nombre del sitio web.")
+    elif clave_tipo == "tesis":
+        grado = _sin_punto_final(_texto(datos.get("grado")).strip("[]").strip())
+        if not grado:
+            avisos.append("Falta el grado (p. ej., Tesis de licenciatura).")
+    elif clave_tipo == "informe":
+        organismo = _primero_limpio(
+            datos.get("editorial"),
+            datos.get("institucion"),
+            datos.get("organizacion"),
+        )
+        if not organismo:
+            avisos.append("Falta el organismo o editorial.")
+    return avisos
+
+
 def formatear_referencia(tipo: str, datos: dict, idioma: str = "es") -> dict:
     """Construye una referencia APA 7 a partir de datos estructurados.
 
-    Devuelve ``{"texto": str, "partes": [{"texto": str, "cursiva": bool}]}``.
-    Lanza ``ValueError`` con un mensaje en español si faltan campos
-    obligatorios o si el tipo o el idioma no son válidos.
+    Devuelve ``{"texto": str, "partes": [{"texto": str, "cursiva": bool}],
+    "advertencias": list[str]}``. ``advertencias`` reúne avisos en español
+    por datos recomendados que falten; queda vacía cuando no falta nada.
+    Los campos obligatorios son ``titulo`` para libro e informe,
+    ``titulo`` y ``revista`` para artículo, ``titulo`` y ``url`` o ``doi``
+    para web, y ``titulo`` e ``institucion`` para tesis. Autor y año nunca
+    son obligatorios. Lanza ``ValueError`` con un mensaje en español si
+    faltan campos obligatorios o si el tipo o el idioma no son válidos.
     """
     if not isinstance(datos, dict):
         raise ValueError("Los datos de la referencia deben ser un diccionario.")
@@ -467,12 +529,7 @@ def formatear_referencia(tipo: str, datos: dict, idioma: str = "es") -> dict:
     if not _texto(datos.get("titulo")):
         raise ValueError(f"Faltan campos obligatorios para {clave_tipo}: titulo.")
 
-    if clave_tipo == "libro":
-        if not (_texto(datos.get("editorial")) or _texto(datos.get("organizacion"))):
-            raise ValueError(
-                "Faltan campos obligatorios para libro: editorial."
-            )
-    elif clave_tipo == "articulo":
+    if clave_tipo == "articulo":
         if not _texto(datos.get("revista")):
             raise ValueError(
                 "Faltan campos obligatorios para articulo: revista."
@@ -483,27 +540,16 @@ def formatear_referencia(tipo: str, datos: dict, idioma: str = "es") -> dict:
                 "Faltan campos obligatorios para web: url o doi."
             )
     elif clave_tipo == "tesis":
-        if not _texto(datos.get("grado")):
-            raise ValueError(
-                "Faltan campos obligatorios para tesis: grado."
-            )
-        if not (_texto(datos.get("institucion")) or _texto(datos.get("organizacion"))):
+        if not _primero_limpio(datos.get("institucion"), datos.get("organizacion")):
             raise ValueError(
                 "Faltan campos obligatorios para tesis: institucion."
-            )
-    elif clave_tipo == "informe":
-        if not (
-            _texto(datos.get("editorial"))
-            or _texto(datos.get("institucion"))
-            or _texto(datos.get("organizacion"))
-        ):
-            raise ValueError(
-                "Faltan campos obligatorios para informe: editorial o institucion."
             )
 
     _validar_autores(datos)
     partes = _CONSTRUCTORES[clave_tipo](datos, idioma)
-    return _resultado(partes)
+    resultado = _resultado(partes)
+    resultado["advertencias"] = _advertencias(clave_tipo, datos)
+    return resultado
 
 
 # ---------------------------------------------------------------------------

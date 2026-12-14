@@ -32,6 +32,7 @@ def test_libro_basico():
         "(2.ª ed.). Pirámide."
     )
     assert _italicas(resultado) == ["El impacto de la inteligencia artificial"]
+    assert resultado["advertencias"] == []
 
 
 def test_libro_sin_autor_sin_anio_con_doi():
@@ -60,6 +61,26 @@ def test_libro_organizacion_y_edicion():
     )
 
 
+def test_libro_solo_obligatorios():
+    resultado = formatear_referencia("libro", {"titulo": "Manual de estilo"})
+    assert resultado["texto"] == "Manual de estilo. (s. f.)."
+    assert resultado["advertencias"] == [
+        "Sin autor: el título pasa al inicio.",
+        "Sin año: se usó «s. f.».",
+        "Falta la editorial.",
+    ]
+
+
+def test_libro_sin_editorial_advertencia():
+    resultado = formatear_referencia("libro", {
+        "autores": [{"apellido": "García", "nombres": "Luis"}],
+        "anio": 2021,
+        "titulo": "Manual de estilo",
+    })
+    assert resultado["texto"] == "García, L. (2021). Manual de estilo."
+    assert resultado["advertencias"] == ["Falta la editorial."]
+
+
 # ---------------------------------------------------------------------------
 # Artículo
 # ---------------------------------------------------------------------------
@@ -81,6 +102,7 @@ def test_articulo_basico():
         "https://doi.org/10.1234/re.2021.45"
     )
     assert _italicas(resultado) == ["Revista de Educación, 12"]
+    assert resultado["advertencias"] == []
 
 
 def test_articulo_sin_numero_con_url():
@@ -113,6 +135,40 @@ def test_articulo_sin_autor_sin_paginas():
     )
 
 
+def test_articulo_solo_obligatorios():
+    resultado = formatear_referencia("articulo", {
+        "titulo": "Aprendizaje activo",
+        "revista": "Educación y Sociedad",
+    })
+    assert resultado["texto"] == (
+        "Aprendizaje activo. (s. f.). Educación y Sociedad."
+    )
+    assert resultado["advertencias"] == [
+        "Sin autor: el título pasa al inicio.",
+        "Sin año: se usó «s. f.».",
+        "Falta el volumen.",
+        "Faltan las páginas.",
+        "Falta el DOI (recomendado si existe).",
+    ]
+
+
+def test_articulo_sin_volumen_paginas_doi_advertencias():
+    resultado = formatear_referencia("articulo", {
+        "autores": [{"apellido": "García", "nombres": "Luis"}],
+        "anio": 2021,
+        "titulo": "Aprendizaje activo",
+        "revista": "Educación y Sociedad",
+    })
+    assert resultado["texto"] == (
+        "García, L. (2021). Aprendizaje activo. Educación y Sociedad."
+    )
+    assert resultado["advertencias"] == [
+        "Falta el volumen.",
+        "Faltan las páginas.",
+        "Falta el DOI (recomendado si existe).",
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Web
 # ---------------------------------------------------------------------------
@@ -131,6 +187,7 @@ def test_web_basico():
         "https://normasapa.com/como-citar"
     )
     assert _italicas(resultado) == ["Cómo citar en APA 7"]
+    assert resultado["advertencias"] == []
 
 
 def test_web_sin_autor_sin_fecha_con_doi():
@@ -158,6 +215,51 @@ def test_web_organizacion_sin_sitio():
     )
 
 
+def test_web_solo_obligatorios():
+    resultado = formatear_referencia("web", {
+        "titulo": "Cómo citar en APA 7",
+        "url": "https://normasapa.com/como-citar",
+    })
+    assert resultado["texto"] == (
+        "Cómo citar en APA 7. (s. f.). https://normasapa.com/como-citar"
+    )
+    assert resultado["advertencias"] == [
+        "Sin autor: el título pasa al inicio.",
+        "Sin fecha de publicación: se usó «s. f.».",
+        "Falta el nombre del sitio web.",
+    ]
+
+
+def test_web_sin_sitio_advertencia():
+    resultado = formatear_referencia("web", {
+        "autores": [{"apellido": "García", "nombres": "Luis"}],
+        "anio": 2021,
+        "titulo": "Cómo citar en APA 7",
+        "url": "https://normasapa.com/como-citar",
+    })
+    assert resultado["texto"] == (
+        "García, L. (2021). Cómo citar en APA 7. "
+        "https://normasapa.com/como-citar"
+    )
+    assert resultado["advertencias"] == ["Falta el nombre del sitio web."]
+
+
+def test_web_sin_fecha_advertencia():
+    resultado = formatear_referencia("web", {
+        "autores": [{"apellido": "García", "nombres": "Luis"}],
+        "titulo": "Cómo citar en APA 7",
+        "sitio": "Normas APA",
+        "url": "https://normasapa.com/como-citar",
+    })
+    assert resultado["texto"] == (
+        "García, L. (s. f.). Cómo citar en APA 7. Normas APA. "
+        "https://normasapa.com/como-citar"
+    )
+    assert resultado["advertencias"] == [
+        "Sin fecha de publicación: se usó «s. f.»."
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Tesis
 # ---------------------------------------------------------------------------
@@ -179,6 +281,7 @@ def test_tesis_basica():
     assert _italicas(resultado) == [
         "El impacto de la inteligencia artificial en la educación"
     ]
+    assert resultado["advertencias"] == []
 
 
 def test_tesis_sin_autor_sin_anio_con_doi():
@@ -208,6 +311,36 @@ def test_tesis_sin_url():
     )
 
 
+def test_tesis_solo_obligatorios():
+    resultado = formatear_referencia("tesis", {
+        "titulo": "Aprendizaje activo",
+        "institucion": "Universidad de Lima",
+    })
+    assert resultado["texto"] == (
+        "Aprendizaje activo. (s. f.). [Universidad de Lima]."
+    )
+    assert resultado["advertencias"] == [
+        "Sin autor: el título pasa al inicio.",
+        "Sin año: se usó «s. f.».",
+        "Falta el grado (p. ej., Tesis de licenciatura).",
+    ]
+
+
+def test_tesis_sin_grado_advertencia():
+    resultado = formatear_referencia("tesis", {
+        "autores": [{"apellido": "García", "nombres": "Luis"}],
+        "anio": 2021,
+        "titulo": "Aprendizaje activo",
+        "institucion": "Universidad de Lima",
+    })
+    assert resultado["texto"] == (
+        "García, L. (2021). Aprendizaje activo [Universidad de Lima]."
+    )
+    assert resultado["advertencias"] == [
+        "Falta el grado (p. ej., Tesis de licenciatura)."
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Informe
 # ---------------------------------------------------------------------------
@@ -224,6 +357,7 @@ def test_informe_basico():
         "Ministerio de Educación."
     )
     assert _italicas(resultado) == ["Informe sobre la educación en el Perú"]
+    assert resultado["advertencias"] == []
 
 
 def test_informe_organizacion_sin_anio_con_doi():
@@ -250,6 +384,28 @@ def test_informe_sin_autor_con_url():
         "Estado de la educación. (2020). UNESCO. "
         "https://unesdoc.unesco.org/educacion"
     )
+
+
+def test_informe_solo_obligatorios():
+    resultado = formatear_referencia("informe", {"titulo": "Informe anual"})
+    assert resultado["texto"] == "Informe anual. (s. f.)."
+    assert resultado["advertencias"] == [
+        "Sin autor: el título pasa al inicio.",
+        "Sin año: se usó «s. f.».",
+        "Falta el organismo o editorial.",
+    ]
+
+
+def test_informe_sin_organismo_advertencia():
+    resultado = formatear_referencia("informe", {
+        "autores": [{"apellido": "García", "nombres": "Luis"}],
+        "anio": 2021,
+        "titulo": "Informe anual",
+    })
+    assert resultado["texto"] == "García, L. (2021). Informe anual."
+    assert resultado["advertencias"] == [
+        "Falta el organismo o editorial."
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -383,6 +539,28 @@ def test_organizacion_como_autor():
     assert resultado["texto"] == "OMS. (2020). Informe. OMS."
 
 
+def test_sin_autor_advertencia():
+    resultado = formatear_referencia("libro", {
+        "anio": 2021,
+        "titulo": "Manual de estilo",
+        "editorial": "APA",
+    })
+    assert resultado["texto"] == "Manual de estilo. (2021). APA."
+    assert resultado["advertencias"] == [
+        "Sin autor: el título pasa al inicio."
+    ]
+
+
+def test_sin_anio_advertencia():
+    resultado = formatear_referencia("libro", {
+        "autores": [{"apellido": "García", "nombres": "Luis"}],
+        "titulo": "Manual de estilo",
+        "editorial": "APA",
+    })
+    assert resultado["texto"] == "García, L. (s. f.). Manual de estilo. APA."
+    assert resultado["advertencias"] == ["Sin año: se usó «s. f.»."]
+
+
 def test_iniciales_compuestas():
     resultado = formatear_referencia("libro", {
         "autores": [{"apellido": "García", "nombres": "Jean-Paul"}],
@@ -453,17 +631,17 @@ def test_error_web_sin_url():
         formatear_referencia("web", {"titulo": "X"})
 
 
-def test_error_tesis_sin_grado():
-    with pytest.raises(ValueError, match="grado"):
+def test_error_tesis_sin_institucion():
+    with pytest.raises(ValueError, match="institucion"):
         formatear_referencia("tesis", {
             "titulo": "X",
-            "institucion": "Universidad",
+            "grado": "Tesis doctoral",
         })
 
 
-def test_error_informe_sin_editorial():
-    with pytest.raises(ValueError, match="editorial o institucion"):
-        formatear_referencia("informe", {"titulo": "X"})
+def test_error_informe_sin_titulo():
+    with pytest.raises(ValueError, match="titulo"):
+        formatear_referencia("informe", {})
 
 
 def test_error_autor_sin_apellido():

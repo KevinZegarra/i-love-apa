@@ -275,7 +275,7 @@ referencia = formatear_referencia("articulo", {
     "paginas": "45-60",
     "doi": "10.1234/re.2021.45",
 })
-# referencia["texto"] y referencia["partes"] (con cursivas)
+# referencia["texto"], referencia["partes"] (con cursivas) y referencia["advertencias"]
 ```
 
 `formatear_referencia` admite `libro`, `articulo`, `web`, `tesis` e `informe`.
@@ -284,6 +284,16 @@ que la interfaz aplique la cursiva sin volver a interpretar el texto. Acepta
 uno o varios autores, organización, autor ausente, año ausente (`s. f.`/`n.d.`),
 edición, DOI o URL. Cuando hay DOI no se usa la URL y la referencia no termina
 en punto tras el DOI o la URL.
+
+Los campos obligatorios son `titulo` para `libro` e `informe`; `titulo` y
+`revista` para `articulo`; `titulo` y `url` o `doi` para `web`; y `titulo` e
+`institucion` para `tesis`. Autor y año no son obligatorios: sin autor el
+título pasa al inicio y sin año se usa «s. f.»/`n.d.`.
+
+El resultado incluye `"advertencias"`, una lista de avisos en español por datos
+recomendados que falten (editorial, volumen, páginas, DOI, sitio, fecha, grado,
+organismo/editorial, autor o año). Queda vacía cuando la referencia está
+completa y el texto no agrega espacios ni puntos dobles por los datos ausentes.
 
 `ordenar_referencias` ordena alfabéticamente una lista de textos, sin tildes y
 con "Mc" antes de "Me". `buscar_doi` consulta la API pública de Crossref y
