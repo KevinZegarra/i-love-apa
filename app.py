@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 from apa7.config import FUENTES_APA
 from interfaz.estilos import inyectar_estilos
@@ -31,6 +32,7 @@ from interfaz.helpers import (
     load_profile_config,
     pdf_a_imagenes,
 )
+from interfaz.visor import visor_html
 from interfaz.herramientas import HERRAMIENTAS, POR_ID, Herramienta
 
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -258,17 +260,10 @@ def _panel_vista_previa(h: Herramienta, archivo, res, hay_lo: bool, en_vivo: boo
         except Exception as exc:  # noqa: BLE001
             st.error(f"No se pudo mostrar la vista previa. Detalle: {exc}")
             return
-        total = len(paginas)
-        clave = f"pag_{h.id}"
-        st.session_state[clave] = min(max(int(st.session_state.get(clave, 1)), 1), total)
-        c1, c2 = st.columns([1, 2])
-        with c1:
-            pagina = st.number_input("Página", 1, total, key=clave)
-        with c2:
-            st.markdown(f'<div class="paginas">de {total} · '
-                        f'{"se actualiza al cambiar opciones" if en_vivo else "pulsa Formatear para actualizar"}'
-                        "</div>", unsafe_allow_html=True)
-        st.image(paginas[int(pagina) - 1], use_container_width=True)
+        st.markdown(f'<div class="paginas">{len(paginas)} páginas · '
+                    f'{"se actualiza al cambiar opciones" if en_vivo else "pulsa Formatear para actualizar"}'
+                    "</div>", unsafe_allow_html=True)
+        components.html(visor_html(paginas), height=680, scrolling=False)
 
 
 @st.cache_data(show_spinner=False, max_entries=16)

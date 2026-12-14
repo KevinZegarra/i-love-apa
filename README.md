@@ -429,7 +429,7 @@ streamlit run app.py
   cursivas, descargable en Word) y una guía rápida.
 - Opciones nuevas al formatear: **índice de contenido general** (1 a 5 niveles) y conversión
   automática de **citas largas** (40 palabras o más) a cita en bloque.
-- **Vista previa en vivo** del documento: necesita [LibreOffice](https://www.libreoffice.org/)
+- **Vista previa en vivo** del documento (visor con miniaturas, desplazamiento continuo y zoom): necesita [LibreOffice](https://www.libreoffice.org/)
   instalado. Sin él, la app funciona igual pero sin vista previa ni PDF.
 - **Tablas y figuras:** detecta las del documento, propone un nombre para cada una (puedes
   corregirlo o escribirlo tú) y genera los rótulos APA y los índices navegables.
