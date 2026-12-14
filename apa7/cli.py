@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import subprocess
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from .config import FUENTES_APA, load_config
 from .formatter import format_file
+from .revision import revisar_documento
 
 SUPPORTED = (".docx", ".md", ".txt")
 
@@ -65,6 +67,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--sin-portada", action="store_true")
     p.add_argument("--sin-ordenar", action="store_true", help="no ordenar referencias")
     p.add_argument("--pdf", action="store_true", help="además exportar PDF (requiere LibreOffice)")
+    p.add_argument(
+        "--revisar",
+        action="store_true",
+        help="solo revisar APA 7: muestra advertencias y no formatea ni escribe archivos",
+    )
+    p.add_argument(
+        "--json",
+        action="store_true",
+        help="con --revisar, imprime el informe en JSON",
+    )
     return p
 
 
@@ -97,6 +109,74 @@ def _overrides(a: argparse.Namespace) -> dict:
     return o
 
 
+def _plural(n: int, singular: str, plural: str) -> str:
+    return f"{n} {singular if n == 1 else plural}"
+
+
+def _imprimir_informe(informe: dict) -> None:
+    grupos = (
+        ("error", "Errores"),
+        ("aviso", "Avisos"),
+        ("info", "Información"),
+    )
+    for gravedad, titulo in grupos:
+        items = [a for a in informe["advertencias"] if a["gravedad"] == gravedad]
+        if not items:
+            continue
+        print(f"{titulo}:")
+        for advertencia in items:
+            print(
+                f"  - {advertencia['id']} ({advertencia['ubicacion']}): "
+                f"{advertencia['mensaje']}"
+            )
+    if not informe["advertencias"]:
+        print("Sin advertencias.")
+    resumen = informe["resumen"]
+    print(
+        "Resumen: "
+        f"{_plural(resumen['errores'], 'error', 'errores')}, "
+        f"{_plural(resumen['avisos'], 'aviso', 'avisos')}, "
+        f"{_plural(resumen['informativos'], 'informativo', 'informativos')}"
+    )
+
+
+def _revisar(files: list[Path], cfg: dict, *, json_out: bool) -> int:
+    informes: list[tuple[Path, dict]] = []
+    hubo_error = False
+    for src in files:
+        try:
+            informe = revisar_documento(src, cfg)
+        except Exception as exc:  # noqa: BLE001 - mostrar el error y seguir
+            hubo_error = True
+            print(f"[error] {src.name}: {exc}", file=sys.stderr)
+            continue
+        informes.append((src, informe))
+        if informe["resumen"]["errores"]:
+            hubo_error = True
+    if json_out:
+        if len(informes) == 1:
+            print(json.dumps(informes[0][1], ensure_ascii=False, indent=2))
+        else:
+            print(json.dumps(
+                {
+                    "archivos": [
+                        {"archivo": str(src), **informe}
+                        for src, informe in informes
+                    ]
+                },
+                ensure_ascii=False,
+                indent=2,
+            ))
+    else:
+        for indice, (src, informe) in enumerate(informes):
+            if indice:
+                print()
+            if len(files) > 1:
+                print(f"Archivo: {src}")
+            _imprimir_informe(informe)
+    return 1 if hubo_error else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     files = _collect(args.entradas)
@@ -108,6 +188,8 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError) as exc:
         print(f"Error de configuración: {exc}", file=sys.stderr)
         return 2
+    if args.revisar:
+        return _revisar(files, cfg, json_out=args.json)
     overrides = _overrides(args)
     out_arg = Path(args.salida) if args.salida else None
     errors = 0

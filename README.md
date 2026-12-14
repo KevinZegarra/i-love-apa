@@ -59,6 +59,12 @@ python -m apa7 ejemplos/ejemplo.md -c perfiles/estudiante.yaml --pdf
 
 # 5) Carpeta completa
 python -m apa7 mis_trabajos/ -o salida/
+
+# 6) Revisar sin formatear (sale con código 1 si hay errores)
+python -m apa7 mi_trabajo.docx --revisar
+
+# 7) Revisar y obtener el informe en JSON
+python -m apa7 mi_trabajo.docx --revisar --json
 ```
 
 La salida se guarda junto al original como `<nombre>_APA7.docx` (o en la carpeta que indiques con `-o`).
@@ -75,6 +81,8 @@ La salida se guarda junto al original como `<nombre>_APA7.docx` (o en la carpeta
 | `--a4`, `--justificado` | Papel A4 / texto justificado |
 | `--sin-portada`, `--sin-ordenar` | Desactivan portada u orden de referencias |
 | `--pdf` | Exporta también PDF (necesita LibreOffice instalado) |
+| `--revisar` | Revisa APA 7 y muestra las advertencias; no formatea ni escribe archivos |
+| `--json` | Con `--revisar`, imprime el informe en JSON |
 
 Prioridad de configuración: **valores por defecto < perfil YAML < datos del .md < línea de comandos**.
 
@@ -234,20 +242,38 @@ Devuelve las advertencias ordenadas (errores, avisos, información) y un resumen
 }
 ```
 
-Reglas incluidas:
+Reglas incluidas (las de citas usan `analizar_citas`):
 
-- **Referencias**: sin año (`ref_sin_anio`), artículo sin DOI ni enlace
-  (`ref_sin_doi`), sin punto final (`ref_sin_punto_final`), lista desordenada
-  (`ref_desordenada`), entrada duplicada (`ref_duplicada`) y año fuera de rango
-  (`ref_anio_invalido`).
-- **Citas**: cita sin referencia (`cita_sin_referencia`) y referencia sin cita
-  (`ref_sin_cita`), usando `analizar_citas`.
-- **Estructura**: falta de resumen o de referencias (`falta_resumen`,
-  `falta_referencias`), longitud del resumen (`resumen_longitud`) y saltos de
-  nivel en los títulos (`titulos_saltados`).
-- **Redacción**: cita larga entre comillas sin bloque (`cita_larga_sin_bloque`),
-  párrafo demasiado largo (`parrafo_muy_largo`), `&` en una cita en español
-  (`ampersand_en_espanol`) y espacios dobles (`espacios_dobles`).
+| id | Gravedad | Qué detecta |
+|---|---|---|
+| `ref_sin_anio` | error | Referencia sin año ni `s. f.`/`n.d.` |
+| `ref_sin_doi` | info | Artículo (Revista/Journal, `vol. N` o `N(M)`) sin DOI ni enlace |
+| `ref_sin_punto_final` | aviso | Referencia que no termina en punto (salvo DOI o URL) |
+| `ref_desordenada` | aviso | Lista de referencias fuera del orden alfabético |
+| `ref_duplicada` | aviso | Entrada repetida en la lista de referencias |
+| `ref_anio_invalido` | aviso | Año futuro o anterior a 1800 |
+| `cita_sin_referencia` | error | Cita del texto sin entrada en referencias |
+| `ref_sin_cita` | aviso | Referencia que no se cita en el texto |
+| `falta_resumen` | info | Documento sin sección de resumen/abstract |
+| `falta_referencias` | aviso | Documento sin sección de referencias |
+| `resumen_longitud` | aviso | Resumen fuera de `resumen_min_palabras`–`resumen_max_palabras` |
+| `titulos_saltados` | aviso | Salto de nivel en los títulos (por ejemplo, 1 → 3) |
+| `cita_larga_sin_bloque` | aviso | Párrafo entre comillas con `cita_larga_palabras` o más sin cita en bloque |
+| `parrafo_muy_largo` | info | Párrafo con más de `parrafo_max_palabras` palabras |
+| `ampersand_en_espanol` | info | `&` dentro de una cita con `idioma: es` |
+| `espacios_dobles` | info | Dos o más espacios seguidos en un párrafo |
+
+Desde la línea de comandos, `--revisar` muestra el informe agrupado por
+gravedad (errores, avisos, información) sin formatear ni escribir archivos, y
+`--json` lo imprime como JSON. Sale con código **1** si hay errores y **0** si no:
+
+```bash
+python -m apa7 mi_trabajo.docx --revisar
+python -m apa7 mi_trabajo.docx --revisar --json
+```
+
+Con varios archivos, el informe en texto añade una línea `Archivo: ...` por cada
+uno; con `--json` devuelve `{"archivos": [{"archivo", "advertencias", "resumen"}]}`.
 
 Los umbrales se ajustan en el perfil:
 

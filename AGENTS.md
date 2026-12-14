@@ -18,8 +18,20 @@ Idioma de la interfaz, comentarios y mensajes: **español**. Los nombres de func
 - `apa7/indices.py`: `detectar_elementos(ruta)` para que la interfaz proponga títulos.
 - `apa7/citas.py`: `analizar_citas(ruta)` para comparar citas y referencias (solo lectura).
 - `apa7/revision.py`: `revisar_documento(ruta, cfg=None)` con advertencias APA 7 (solo lectura).
-- `apa7/cli.py`: argumentos de línea de comandos.
+- `apa7/cli.py`: argumentos de línea de comandos (incluye `--revisar` y `--json`).
 - `perfiles/*.yaml`: perfiles personalizados. `tests/`: pruebas.
+
+## Funciones públicas
+
+- `load_config(path: str | Path | None = None, overrides: dict | None = None) -> dict`
+- `format_document(doc, cfg: dict, nombre: str = "documento") -> dict`
+- `format_file(src: str | Path, dst: str | Path, cfg: dict | None = None, overrides: dict | None = None) -> dict`
+- `detectar_elementos(ruta: str | Path) -> dict`
+- `analizar_citas(ruta: str | Path) -> dict`
+- `revisar_documento(ruta: str | Path, cfg: dict | None = None) -> dict`
+
+`detectar_elementos`, `analizar_citas` y `revisar_documento` aceptan `.docx`, `.md` y `.txt`,
+y no modifican el archivo.
 
 ## Roles (dos agentes, cada uno en su rama)
 
@@ -28,8 +40,8 @@ Idioma de la interfaz, comentarios y mensajes: **español**. Los nombres de func
 | **Backend / núcleo** | OpenCode con DeepSeek | `feature/nucleo` | `apa7/`, `perfiles/`, `tests/` | `app.py`, `interfaz/` |
 | **Frontend / interfaz** | Antigravity | `feature/interfaz` | `app.py`, `interfaz/`, `requirements.txt` (solo para añadir la librería de la interfaz) | `apa7/`, `tests/` |
 
-- El frontend **solo** llama a `apa7.formatter.format_file(src, dst, cfg, overrides)`, a `apa7.config.load_config` y a `apa7.detectar_elementos(ruta)` (acepta `.docx`, `.md` y `.txt`; devuelve `{"tablas": [...], "figuras": [...]}` sin modificar el archivo). Si necesita algo que el núcleo no ofrece, lo anota en `PENDIENTES.md` en lugar de modificar `apa7/`.
-- El backend no cambia la firma de `format_file` ni `format_document` sin avisar en `PENDIENTES.md`, porque la interfaz depende de ellas.
+- El frontend **solo** llama a `apa7.formatter.format_file(src, dst, cfg, overrides)`, a `apa7.config.load_config`, a `apa7.detectar_elementos(ruta)` (acepta `.docx`, `.md` y `.txt`; devuelve `{"tablas": [...], "figuras": [...]}` sin modificar el archivo) y a `apa7.analizar_citas(ruta)` / `apa7.revisar_documento(ruta, cfg=None)` (solo lectura). Si necesita algo que el núcleo no ofrece, lo anota en `PENDIENTES.md` en lugar de modificar `apa7/`.
+- El backend no cambia la firma de las funciones públicas (ver arriba) sin avisar en `PENDIENTES.md`, porque la interfaz depende de ellas.
 - Cada agente hace commits solo en su rama. Se une todo con `git merge` al final, y los conflictos los resuelve la persona.
 - Si no estás seguro de tu rol, pregunta antes de editar.
 
@@ -50,6 +62,8 @@ Idioma de la interfaz, comentarios y mensajes: **español**. Los nombres de func
 Márgenes 1", fuente según perfil, interlineado doble, sangría 0.5", títulos niveles 1–5,
 portada de estudiante y profesional, número de página, resumen, referencias con sangría francesa,
 orden alfabético, cita en bloque, tablas, rótulos e índices de tablas y figuras.
+Además, análisis de citas y referencias (`analizar_citas`) y revisión de advertencias APA 7
+(`revisar_documento`, con `--revisar` y `--json` en la CLI).
 
 ## Ideas pendientes (en orden de prioridad)
 
@@ -57,5 +71,5 @@ orden alfabético, cita en bloque, tablas, rótulos e índices de tablas y figur
 2. Convertir títulos a mayúsculas tipo título (Title Case) en inglés y a mayúscula inicial en español.
 3. Formato de tablas y figuras APA (número en negrita, título en cursiva, nota debajo).
 4. Detectar citas de 40 o más palabras y aplicar formato de cita en bloque.
-5. Reporte de advertencias (por ejemplo, referencias sin año o sin DOI).
+5. (Hecho) Reporte de advertencias: `revisar_documento` y `--revisar`/`--json` en la CLI.
 6. Interfaz sencilla (arrastrar y soltar o web con Streamlit).
