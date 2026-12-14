@@ -257,6 +257,39 @@ paréntesis que no son citas como "(véase la Figura 1)" o "(n = 30)". La
 comparación normaliza tildes, mayúsculas y "&"/"y"/"and", y usa el primer autor
 más el año. `parrafo` es el número de párrafo del documento (1 = primero).
 
+### Formatear referencias APA 7
+
+La interfaz puede construir referencias a partir de datos estructurados, sin IA
+ni servicios externos (salvo la consulta opcional a Crossref):
+
+```python
+from apa7 import formatear_referencia, ordenar_referencias, buscar_doi
+
+referencia = formatear_referencia("articulo", {
+    "autores": [{"apellido": "García", "nombres": "Luis Miguel"}],
+    "anio": 2021,
+    "titulo": "El impacto de la inteligencia artificial",
+    "revista": "Revista de Educación",
+    "volumen": 12,
+    "numero": 3,
+    "paginas": "45-60",
+    "doi": "10.1234/re.2021.45",
+})
+# referencia["texto"] y referencia["partes"] (con cursivas)
+```
+
+`formatear_referencia` admite `libro`, `articulo`, `web`, `tesis` e `informe`.
+Devuelve el texto completo y una lista de partes con la marca `cursiva`, para
+que la interfaz aplique la cursiva sin volver a interpretar el texto. Acepta
+uno o varios autores, organización, autor ausente, año ausente (`s. f.`/`n.d.`),
+edición, DOI o URL. Cuando hay DOI no se usa la URL y la referencia no termina
+en punto tras el DOI o la URL.
+
+`ordenar_referencias` ordena alfabéticamente una lista de textos, sin tildes y
+con "Mc" antes de "Me". `buscar_doi` consulta la API pública de Crossref y
+devuelve un diccionario con `tipo` y los datos; acepta `obtener` para inyectar
+una respuesta simulada en las pruebas.
+
 ### Revisión de advertencias APA 7
 
 La interfaz puede revisar el documento y mostrar advertencias sin modificarlo:
