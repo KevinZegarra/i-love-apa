@@ -18,7 +18,7 @@ class Herramienta:
     secciones: tuple[str, ...] = ("portada",)
     salida_pdf: bool = False
     ayuda: str = ""
-    # "formato" (formatea y descarga), "revisar" (informe de advertencias) o "citas"
+    # "formato", "revisar", "citas", "pegar" (texto pegado) o "lote" (varios archivos)
     modo: str = "formato"
 
 
@@ -96,6 +96,24 @@ HERRAMIENTAS: tuple[Herramienta, ...] = (
         titulo="Citas y referencias",
         descripcion="Comprueba que cada cita del texto tenga su referencia, y al revés.",
         modo="citas",
+    ),
+    Herramienta(
+        id="pegar",
+        icono="📋",
+        tinte="#FEF9C3",
+        titulo="Pegar texto",
+        descripcion="Pega tu texto en un cuadro, sin subir archivo, y descarga el Word en APA 7.",
+        secciones=("portada",),
+        modo="pegar",
+    ),
+    Herramienta(
+        id="lote",
+        icono="🗂️",
+        tinte="#EDE9FE",
+        titulo="Varios archivos",
+        descripcion="Formatea muchos trabajos de una vez y descárgalos juntos en un .zip.",
+        secciones=("portada",),
+        modo="lote",
     ),
 )
 

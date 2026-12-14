@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import html
+import io
 import json
+import zipfile
 from pathlib import Path
 
 import streamlit as st
@@ -162,14 +164,15 @@ def _opciones_formato(k, cfg: dict, valores: dict) -> None:
     )
 
 
-def _opciones_portada(k, cfg: dict, valores: dict, tipo: str) -> None:
+def _opciones_portada(k, cfg: dict, valores: dict, tipo: str, con_titulo: bool = True) -> None:
     p = cfg["portada"]
     c1, c2 = st.columns(2)
     with c1:
-        valores["portada.titulo"] = st.text_input(
-            "Título del trabajo", value=p["titulo"], key=k("titulo"),
-            placeholder="Vacío = se toma del documento",
-        )
+        if con_titulo:
+            valores["portada.titulo"] = st.text_input(
+                "Título del trabajo", value=p["titulo"], key=k("titulo"),
+                placeholder="Vacío = se toma del documento",
+            )
         valores["portada.autor"] = st.text_input("Autor(es)", value=p["autor"], key=k("autor"))
     with c2:
         hoy = st.checkbox(
@@ -433,9 +436,104 @@ def pantalla_analisis(h: Herramienta) -> None:
                "Confirma cada punto antes de cambiar tu trabajo.")
 
 
+class _TextoPegado:
+    """Hace que un texto pegado se comporte como un archivo subido (.md)."""
+
+    name = "texto_pegado.md"
+    file_id = "pegado"
+
+    def __init__(self, texto: str) -> None:
+        self._datos = texto.encode("utf-8")
+
+    def getvalue(self) -> bytes:
+        return self._datos
+
+
+EJEMPLO_PEGADO = (
+    "# Resumen\n\nEscribe aquí tu resumen.\n\n# Introducción\n\nTexto del trabajo (García, 2021).\n\n"
+    "## Antecedentes\n\n> Una cita larga va con el signo > al inicio.\n\n# Referencias\n\n"
+    "García, L. (2021). *Título del libro*. Editorial."
+)
+
+
+def pantalla_lote(h: Herramienta) -> None:
+    """Formatea varios archivos con las mismas opciones y entrega un .zip."""
+    _cabecera(h)
+    perfiles = list_profiles()
+    st.markdown('<div class="paso">1 · Sube tus archivos</div>', unsafe_allow_html=True)
+    archivos = st.file_uploader(
+        "Arrastra aquí tus archivos (.docx, .md, .txt)", type=list(h.extensiones),
+        accept_multiple_files=True, key=f"archivos_{h.id}",
+    )
+    st.markdown('<div class="paso">2 · Opciones para todos</div>', unsafe_allow_html=True)
+    with st.container(key=f"panel_{h.id}"):
+        perfil = st.selectbox("Perfil base", list(perfiles), key=f"perfil_{h.id}")
+        try:
+            cfg = load_profile_config(perfiles[perfil])
+        except (ValueError, OSError) as exc:
+            st.error(f"No se pudo cargar el perfil: {exc}")
+            return
+
+        def k(nombre: str) -> str:
+            return f"{h.id}|{perfil}|{nombre}"
+
+        valores: dict[str, object] = {}
+        tipo = st.radio(
+            "Tipo de documento", ["estudiante", "profesional"], horizontal=True,
+            index=["estudiante", "profesional"].index(cfg["tipo_documento"]),
+            format_func=lambda v: "Trabajo de estudiante" if v == "estudiante"
+            else "Artículo profesional", key=k("tipo"),
+        )
+        valores["tipo_documento"] = tipo
+        _opciones_portada(k, cfg, valores, tipo, con_titulo=False)
+        st.caption("El título de cada trabajo se toma de su propio documento.")
+
+    st.markdown('<div class="paso">3 · Formatea y descarga</div>', unsafe_allow_html=True)
+    if len(archivos) > 25:
+        st.warning("Son muchos archivos: procésalos en grupos de hasta 25.")
+    if st.button(f"Formatear {len(archivos) or ''} archivos".replace("  ", " ").strip(),
+                 type="primary", disabled=not archivos or len(archivos) > 25,
+                 use_container_width=True, key="go_lote"):
+        overrides = build_overrides(valores, cfg, {"portada": {"activar": True}})
+        cfg_json, ov_json = json.dumps(cfg, default=str), json.dumps(overrides, default=str)
+        buffer, filas, usados = io.BytesIO(), [], set()
+        progreso = st.progress(0.0, text="Formateando…")
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+            for i, f in enumerate(archivos, 1):
+                try:
+                    r = _formatear_cache(f.name, f.getvalue(), cfg_json, ov_json, False)
+                    nombre, n = r.nombre_docx, 2
+                    while nombre in usados:
+                        nombre = f"{Path(r.nombre_docx).stem}_{n}.docx"
+                        n += 1
+                    usados.add(nombre)
+                    zf.writestr(nombre, r.docx)
+                    filas.append({"Archivo": f.name, "Estado": "✅ Listo", "Resultado": nombre})
+                except Exception as exc:  # noqa: BLE001 - seguir con el resto
+                    filas.append({"Archivo": f.name, "Estado": f"❌ {exc}", "Resultado": ""})
+                progreso.progress(i / len(archivos), text=f"Formateando {i} de {len(archivos)}…")
+        progreso.empty()
+        st.session_state["lote"] = {"zip": buffer.getvalue(), "filas": filas}
+
+    lote = st.session_state.get("lote")
+    if lote:
+        ok = sum(1 for f in lote["filas"] if f["Estado"].startswith("✅"))
+        if ok:
+            st.success(f"¡Listo! {ok} de {len(lote['filas'])} archivos en APA 7.")
+            st.download_button("⬇ Descargar todo (.zip)", lote["zip"], "trabajos_APA7.zip",
+                               "application/zip", use_container_width=True, key="dl_zip")
+        else:
+            st.error("No se pudo formatear ningún archivo.")
+        st.dataframe(lote["filas"], hide_index=True, use_container_width=True)
+        st.caption("Revisa cada resultado en Word antes de entregarlo.")
+
+
 def pantalla_herramienta(h: Herramienta) -> None:
-    if h.modo != "formato":
+    if h.modo in ("revisar", "citas"):
         pantalla_analisis(h)
+        return
+    if h.modo == "lote":
+        pantalla_lote(h)
         return
     _cabecera(h)
 
@@ -443,15 +541,33 @@ def pantalla_herramienta(h: Herramienta) -> None:
     etiquetas = list(perfiles)
     hay_lo = find_libreoffice() is not None
 
-    st.markdown('<div class="paso">1 · Sube tu archivo</div>', unsafe_allow_html=True)
-    archivo = st.file_uploader(
-        f"Arrastra aquí tu archivo ({', '.join('.' + e for e in h.extensiones)})",
-        type=list(h.extensiones), key=f"archivo_{h.id}",
-    )
-    if archivo is not None:
-        kb = len(archivo.getvalue()) / 1024
-        tam = f"{kb / 1024:.1f} MB" if kb >= 1024 else f"{kb:.0f} KB"
-        st.caption(f"📎 {archivo.name} · {tam}")
+    if h.modo == "pegar":
+        st.markdown('<div class="paso">1 · Pega tu texto</div>', unsafe_allow_html=True)
+        texto = st.text_area(
+            "Tu texto", height=260, key="texto_pegado", label_visibility="collapsed",
+            placeholder="Pega aquí tu texto. Marca los títulos con # (nivel 1), ## (nivel 2)…",
+        )
+        with st.expander("¿Cómo marco títulos, citas y listas?"):
+            st.markdown(
+                "Al pegar desde Word se pierden los estilos, así que márcalos tú:\n"
+                "- `# Título` nivel 1, `## Título` nivel 2, `### Título` nivel 3.\n"
+                "- `> texto` para una cita larga, `- texto` para viñetas.\n"
+                "- `*cursiva*` y `**negrita**`.\n"
+                "- Escribe `# Resumen` y `# Referencias` para esas secciones.\n"
+                "- Puedes empezar con un bloque entre `---` con `titulo`, `autor`, `curso`…"
+            )
+            st.code(EJEMPLO_PEGADO, language="markdown")
+        archivo = _TextoPegado(texto) if texto.strip() else None
+    else:
+        st.markdown('<div class="paso">1 · Sube tu archivo</div>', unsafe_allow_html=True)
+        archivo = st.file_uploader(
+            f"Arrastra aquí tu archivo ({', '.join('.' + e for e in h.extensiones)})",
+            type=list(h.extensiones), key=f"archivo_{h.id}",
+        )
+        if archivo is not None:
+            kb = len(archivo.getvalue()) / 1024
+            tam = f"{kb / 1024:.1f} MB" if kb >= 1024 else f"{kb:.0f} KB"
+            st.caption(f"📎 {archivo.name} · {tam}")
     if h.ayuda:
         st.info(h.ayuda)
 
