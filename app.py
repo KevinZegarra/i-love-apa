@@ -263,7 +263,7 @@ def _panel_vista_previa(h: Herramienta, archivo, res, hay_lo: bool, en_vivo: boo
         st.markdown(f'<div class="paginas">{len(paginas)} páginas · '
                     f'{"se actualiza al cambiar opciones" if en_vivo else "pulsa Formatear para actualizar"}'
                     "</div>", unsafe_allow_html=True)
-        components.html(visor_html(paginas), height=680, scrolling=False)
+        components.html(visor_html(paginas), height=820, scrolling=False)
 
 
 @st.cache_data(show_spinner=False, max_entries=16)
@@ -716,9 +716,9 @@ def pantalla_herramienta(h: Herramienta) -> None:
     if h.ayuda:
         st.info(h.ayuda)
 
-    st.markdown('<div class="paso">2 · Ajusta las opciones y mira cómo queda</div>',
+    st.markdown('<div class="paso">2 · Mira cómo queda y ajusta las opciones a la derecha</div>',
                 unsafe_allow_html=True)
-    col_opc, col_prev = st.columns([1.05, 1], gap="large")
+    col_prev, col_opc = st.columns([2.1, 1], gap="large")
     res = None
 
     with col_opc:

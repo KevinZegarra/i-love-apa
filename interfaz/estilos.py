@@ -29,7 +29,7 @@ html, body, .stApp, [class*="st-"], button, input, textarea, select {{
 .stApp {{ background: var(--fondo); color: var(--texto); }}
 #MainMenu, footer, [data-testid="stHeader"], [data-testid="stToolbar"],
 [data-testid="stSidebar"], [data-testid="collapsedControl"] {{ display: none !important; }}
-.block-container {{ max-width: 1120px; padding: 0 1.25rem 3rem; }}
+.block-container {{ max-width: 1480px; padding: 0 1.5rem 3rem; }}
 
 /* ---------- barra superior ---------- */
 .st-key-topbar {{
