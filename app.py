@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import json
+from pathlib import Path
 
 import streamlit as st
 
@@ -10,7 +11,11 @@ from apa7.config import FUENTES_APA
 from interfaz.estilos import inyectar_estilos
 from interfaz.helpers import (
     build_overrides,
+    citas_bytes,
     detectar_bytes,
+    GRAVEDADES,
+    informe_en_texto,
+    revisar_bytes,
     find_libreoffice,
     format_stats_rows,
     format_uploaded_bytes,
@@ -305,13 +310,134 @@ def _panel_tablas_figuras(h: Herramienta, archivo) -> dict | None:
     return tf
 
 
-def pantalla_herramienta(h: Herramienta) -> None:
+def _cabecera(h: Herramienta) -> None:
     st.button("← Volver al inicio", key="volver", on_click=ir, args=("inicio",))
     st.markdown(
         f'<div class="herr-cab"><div class="card-icono" style="background:{h.tinte}">{h.icono}</div>'
         f'<div><div class="herr-t">{html.escape(h.titulo)}</div><p>{html.escape(h.descripcion)}</p></div></div>',
         unsafe_allow_html=True,
     )
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def _revisar_cache(nombre: str, datos: bytes) -> dict:
+    return revisar_bytes(nombre, datos)
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def _citas_cache(nombre: str, datos: bytes) -> dict:
+    return citas_bytes(nombre, datos)
+
+
+def _mostrar_revision(nombre: str, informe: dict) -> None:
+    r = informe["resumen"]
+    total = r["errores"] + r["avisos"] + r["informativos"]
+    st.markdown(
+        '<div class="contadores">'
+        f'<div class="contador c-error"><b>{r["errores"]}</b><span>Errores</span></div>'
+        f'<div class="contador c-aviso"><b>{r["avisos"]}</b><span>Avisos</span></div>'
+        f'<div class="contador c-info"><b>{r["informativos"]}</b><span>Información</span></div></div>',
+        unsafe_allow_html=True,
+    )
+    if total == 0:
+        st.success("No se encontraron problemas. ¡Buen trabajo! Igual conviene una última lectura.")
+        return
+    for clave, titulo, clase, icono in GRAVEDADES:
+        items = [a for a in informe["advertencias"] if a["gravedad"] == clave]
+        if not items:
+            continue
+        st.markdown(f'<div class="sec-t">{icono} {titulo} ({len(items)})</div>', unsafe_allow_html=True)
+        for a in items:
+            ub = f'<span class="adv-ub">{html.escape(a["ubicacion"])}</span>' if a.get("ubicacion") else ""
+            st.markdown(
+                f'<div class="adv {clase}">{ub}<span class="adv-id">{html.escape(a["id"])}</span>'
+                f'{html.escape(a["mensaje"])}</div>', unsafe_allow_html=True,
+            )
+    st.download_button("⬇ Descargar informe (.txt)", informe_en_texto(nombre, informe),
+                       f"informe_{nombre}.txt", "text/plain", key="dl_informe")
+
+
+def _lista_citas(titulo: str, items: list[dict], vacio: str, referencia: bool) -> None:
+    st.markdown(f'<div class="sec-t">{titulo} ({len(items)})</div>', unsafe_allow_html=True)
+    if not items:
+        st.success(vacio)
+        return
+    for it in items:
+        if referencia:
+            extra = f'Referencia {it["numero"]}'
+        else:
+            extra = f'Párrafo {it["parrafo"]}' if it.get("parrafo") else ""
+        st.markdown(
+            f'<div class="lista-cita">{html.escape(it["texto"])}'
+            f'{f"<br><small>{extra}</small>" if extra else ""}</div>', unsafe_allow_html=True,
+        )
+
+
+def _mostrar_citas(res: dict) -> None:
+    n_c, n_r = len(res["citas"]), len(res["referencias"])
+    st.markdown(
+        '<div class="contadores">'
+        f'<div class="contador"><b>{n_c}</b><span>Citas en el texto</span></div>'
+        f'<div class="contador"><b>{n_r}</b><span>Referencias</span></div>'
+        f'<div class="contador c-error"><b>{len(res["citas_sin_referencia"])}</b>'
+        "<span>Citas sin referencia</span></div>"
+        f'<div class="contador c-aviso"><b>{len(res["referencias_sin_cita"])}</b>'
+        "<span>Referencias sin cita</span></div></div>", unsafe_allow_html=True,
+    )
+    if n_c == 0 and n_r == 0:
+        st.info("No se detectaron citas ni referencias. Revisa que la lista tenga un título "
+                "«Referencias» y que las citas sigan el formato (Autor, año).")
+        return
+    c1, c2 = st.columns(2, gap="large")
+    with c1:
+        _lista_citas("Citas sin referencia", res["citas_sin_referencia"],
+                     "Todas las citas tienen su referencia.", referencia=False)
+    with c2:
+        _lista_citas("Referencias sin cita", res["referencias_sin_cita"],
+                     "Todas las referencias se citan en el texto.", referencia=True)
+    with st.expander("Ver todas las citas y referencias detectadas"):
+        st.dataframe(
+            [{"Cita": c["texto"], "Autor": c["autor"], "Año": c["anio"], "Párrafo": c["parrafo"]}
+             for c in res["citas"]], hide_index=True, use_container_width=True)
+        st.dataframe(
+            [{"N.º": r["numero"], "Referencia": r["texto"]} for r in res["referencias"]],
+            hide_index=True, use_container_width=True)
+
+
+def pantalla_analisis(h: Herramienta) -> None:
+    """Herramientas que solo analizan (no generan un documento nuevo)."""
+    _cabecera(h)
+    st.markdown('<div class="paso">1 · Sube tu archivo</div>', unsafe_allow_html=True)
+    archivo = st.file_uploader(
+        f"Arrastra aquí tu archivo ({', '.join('.' + e for e in h.extensiones)})",
+        type=list(h.extensiones), key=f"archivo_{h.id}",
+    )
+    if archivo is None:
+        st.info("Sube tu trabajo y verás el resultado al instante. Tu archivo no se modifica.")
+        return
+    st.markdown('<div class="paso">2 · Resultado</div>', unsafe_allow_html=True)
+    try:
+        with st.spinner("Revisando el documento…"):
+            if h.modo == "revisar":
+                informe = _revisar_cache(archivo.name, archivo.getvalue())
+            else:
+                res = _citas_cache(archivo.name, archivo.getvalue())
+    except Exception as exc:  # noqa: BLE001 - mensaje claro, sin trazas técnicas
+        st.error(f"No se pudo analizar el archivo. Detalle: {exc}")
+        return
+    if h.modo == "revisar":
+        _mostrar_revision(Path(archivo.name).stem, informe)
+    else:
+        _mostrar_citas(res)
+    st.caption("Es una revisión automática con reglas fijas: puede equivocarse. "
+               "Confirma cada punto antes de cambiar tu trabajo.")
+
+
+def pantalla_herramienta(h: Herramienta) -> None:
+    if h.modo != "formato":
+        pantalla_analisis(h)
+        return
+    _cabecera(h)
 
     perfiles = list_profiles()
     etiquetas = list(perfiles)

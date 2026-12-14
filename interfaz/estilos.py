@@ -149,7 +149,7 @@ label, [data-testid="stWidgetLabel"] p, [data-testid="stCaptionContainer"] {{ co
   background: var(--acento) !important; color: #fff !important; border: 0 !important;
   border-radius: 10px !important; padding: .5rem 1rem !important; position: static !important;
 }}
-[data-testid="stFileUploaderDropzone"] button * {{ color: #fff !important; }}
+[data-testid="stFileUploaderDropzone"] button * {{ color: #fff !important; fill: #fff !important; }}
 [data-testid="stFileUploaderDropzone"] small, [data-testid="stFileUploaderDropzone"] span {{ color: var(--texto-suave) !important; }}
 [data-testid="stCheckbox"] label p {{ color: var(--texto) !important; }}
 hr {{ border-color: var(--borde) !important; }}
@@ -165,6 +165,28 @@ div.st-key-preview_panel {{
 .paginas {{ color: var(--texto-suave); font-size: .88rem; padding-top: 1.9rem; }}
 div.st-key-preview_panel img {{ border: 1px solid var(--borde); border-radius: 6px;
   box-shadow: 0 4px 14px rgba(15,23,42,.10); }}
+
+
+/* ---------- informe del revisor ---------- */
+.contadores {{ display: flex; gap: .8rem; flex-wrap: wrap; margin: .4rem 0 1.2rem; }}
+.contador {{ flex: 1 1 150px; background: #fff; border: 1px solid var(--borde); border-radius: 14px;
+  padding: .9rem 1.1rem; }}
+.contador b {{ display: block; font-size: 1.9rem; line-height: 1.1; }}
+.contador span {{ color: var(--texto-suave); font-size: .9rem; }}
+.contador.c-error b {{ color: #DC2626; }} .contador.c-aviso b {{ color: #D97706; }}
+.contador.c-info b {{ color: #0284C7; }} .contador.c-ok b {{ color: var(--verde); }}
+.adv {{ border-radius: 12px; padding: .7rem 1rem; margin: .45rem 0; border: 1px solid; line-height: 1.5; }}
+.adv-error {{ background: #FEF2F2; border-color: #FCA5A5; }}
+.adv-aviso {{ background: #FFFBEB; border-color: #FCD34D; }}
+.adv-info {{ background: #F0F9FF; border-color: #7DD3FC; }}
+.adv .adv-id {{ font-family: ui-monospace, Consolas, monospace; font-size: .75rem; opacity: .7;
+  margin-right: .5rem; }}
+.adv .adv-ub {{ float: right; font-size: .78rem; font-weight: 600; background: rgba(15,23,42,.07);
+  border-radius: 999px; padding: .1rem .6rem; margin-left: .6rem; }}
+.lista-cita {{ background: #fff; border: 1px solid var(--borde); border-radius: 10px;
+  padding: .55rem .9rem; margin: .4rem 0; font-size: .95rem; }}
+.lista-cita small {{ color: var(--texto-suave); }}
+.sec-t {{ font-weight: 700; font-size: 1.05rem; margin: 1.1rem 0 .3rem; }}
 
 @media (max-width: 640px) {{
   .hero .hero-t {{ font-size: 1.8rem; }}

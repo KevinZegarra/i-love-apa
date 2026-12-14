@@ -309,8 +309,10 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-- Seis herramientas (formato completo, sin portada, estudiante/profesional, Markdown a Word,
-  personalizar, exportar a PDF) y una guía rápida.
+- Ocho herramientas: seis de formato (completo, sin portada, estudiante/profesional, Markdown a
+  Word, personalizar, exportar a PDF) y dos de análisis que no modifican tu archivo: el
+  **Revisor APA** (informe de errores, avisos e información, descargable) y **Citas y
+  referencias** (citas sin referencia y referencias sin cita). Además, una guía rápida.
 - **Vista previa en vivo** del documento: necesita [LibreOffice](https://www.libreoffice.org/)
   instalado. Sin él, la app funciona igual pero sin vista previa ni PDF.
 - **Tablas y figuras:** detecta las del documento, propone un nombre para cada una (puedes

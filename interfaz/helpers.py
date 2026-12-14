@@ -11,7 +11,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from apa7 import detectar_elementos
+from apa7 import analizar_citas, detectar_elementos, revisar_documento
 from apa7.config import load_config
 from apa7.formatter import format_file
 
@@ -197,3 +197,46 @@ def detectar_bytes(file_name: str, file_bytes: bytes) -> dict:
         src = Path(tmp_dir) / safe_name
         src.write_bytes(file_bytes)
         return detectar_elementos(src)
+
+
+# --------------------------------------------------------------------------- análisis (revisor y citas)
+def _con_archivo_temporal(file_name: str, file_bytes: bytes, funcion):
+    safe_name = Path(file_name).name
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        src = Path(tmp_dir) / safe_name
+        src.write_bytes(file_bytes)
+        return funcion(src)
+
+
+def revisar_bytes(file_name: str, file_bytes: bytes, cfg: dict | None = None) -> dict:
+    """Informe del revisor APA para un archivo subido (`apa7.revisar_documento`)."""
+    return _con_archivo_temporal(file_name, file_bytes, lambda ruta: revisar_documento(ruta, cfg))
+
+
+def citas_bytes(file_name: str, file_bytes: bytes) -> dict:
+    """Citas del texto contra la lista de referencias (`apa7.analizar_citas`)."""
+    return _con_archivo_temporal(file_name, file_bytes, analizar_citas)
+
+
+GRAVEDADES = (
+    ("error", "Errores", "adv-error", "⛔"),
+    ("aviso", "Avisos", "adv-aviso", "⚠️"),
+    ("info", "Información", "adv-info", "ℹ️"),
+)
+
+
+def informe_en_texto(nombre: str, informe: dict) -> str:
+    """Versión en texto plano del informe, para descargar."""
+    r = informe["resumen"]
+    lineas = [f"Informe del Revisor APA: {nombre}",
+              f"Errores: {r['errores']} · Avisos: {r['avisos']} · Información: {r['informativos']}", ""]
+    for clave, titulo, _, _ in GRAVEDADES:
+        items = [a for a in informe["advertencias"] if a["gravedad"] == clave]
+        if not items:
+            continue
+        lineas.append(titulo.upper())
+        for a in items:
+            donde = f" [{a['ubicacion']}]" if a.get("ubicacion") else ""
+            lineas.append(f"- ({a['id']}){donde} {a['mensaje']}")
+        lineas.append("")
+    return "\n".join(lineas)

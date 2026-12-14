@@ -18,6 +18,8 @@ class Herramienta:
     secciones: tuple[str, ...] = ("portada",)
     salida_pdf: bool = False
     ayuda: str = ""
+    # "formato" (formatea y descarga), "revisar" (informe de advertencias) o "citas"
+    modo: str = "formato"
 
 
 HERRAMIENTAS: tuple[Herramienta, ...] = (
@@ -78,6 +80,22 @@ HERRAMIENTAS: tuple[Herramienta, ...] = (
         forzar={"portada": {"activar": True}},
         secciones=("portada",),
         salida_pdf=True,
+    ),
+    Herramienta(
+        id="revisor",
+        icono="🔍",
+        tinte="#CFFAFE",
+        titulo="Revisor APA",
+        descripcion="Encuentra errores en referencias, citas y estructura antes de entregar.",
+        modo="revisar",
+    ),
+    Herramienta(
+        id="citas",
+        icono="🔗",
+        tinte="#FFE4E6",
+        titulo="Citas y referencias",
+        descripcion="Comprueba que cada cita del texto tenga su referencia, y al revés.",
+        modo="citas",
     ),
 )
 
