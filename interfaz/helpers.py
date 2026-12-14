@@ -11,7 +11,15 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from apa7 import analizar_citas, detectar_elementos, revisar_documento
+from apa7 import (
+    analizar_citas,
+    buscar_doi,
+    detectar_elementos,
+    formatear_referencia,
+    importar_bibliografia,
+    ordenar_referencias,
+    revisar_documento,
+)
 from apa7.config import load_config
 from apa7.formatter import format_file
 
@@ -36,6 +44,8 @@ STAT_LABELS = {
     "rotulos_tablas": "Rótulos de tabla",
     "rotulos_figuras": "Rótulos de figura",
     "indices_generados": "Índices generados",
+    "indice_general": "Índice de contenido general",
+    "citas_en_bloque_automaticas": "Citas largas convertidas a bloque",
 }
 
 _RUTAS_LIBREOFFICE_WINDOWS = (
@@ -240,3 +250,68 @@ def informe_en_texto(nombre: str, informe: dict) -> str:
             lineas.append(f"- ({a['id']}){donde} {a['mensaje']}")
         lineas.append("")
     return "\n".join(lineas)
+
+
+# --------------------------------------------------------------------------- referencias
+def referencia_en_html(partes: list[dict]) -> str:
+    """Referencia con sus cursivas, lista para mostrar en la página."""
+    import html as _html
+
+    salida = []
+    for parte in partes:
+        texto = _html.escape(parte["texto"])
+        salida.append(f"<i>{texto}</i>" if parte.get("cursiva") else texto)
+    return "".join(salida)
+
+
+def ordenar_items(items: list[dict]) -> list[dict]:
+    """Ordena los elementos de la lista según `ordenar_referencias` (alfabético APA 7)."""
+    pendientes: dict[str, list[dict]] = {}
+    for item in items:
+        pendientes.setdefault(item["texto"], []).append(item)
+    return [pendientes[texto].pop(0) for texto in ordenar_referencias([i["texto"] for i in items])]
+
+
+def construir_referencia(tipo: str, datos: dict) -> dict:
+    """Llama al núcleo; devuelve texto, partes y advertencias (vacías si el núcleo no las trae)."""
+    r = formatear_referencia(tipo, datos)
+    return {"texto": r["texto"], "partes": r["partes"], "advertencias": list(r.get("advertencias", []))}
+
+
+def referencia_desde_doi(doi: str) -> dict:
+    datos = buscar_doi(doi)
+    return construir_referencia(datos.get("tipo", "articulo"), datos)
+
+
+def importar_referencias(texto: str) -> tuple[list[dict], list[str]]:
+    """Convierte un texto BibTeX/RIS en referencias; devuelve (correctas, mensajes de error)."""
+    correctas: list[dict] = []
+    errores: list[str] = []
+    for n, elemento in enumerate(importar_bibliografia(texto), 1):
+        if elemento.get("error"):
+            errores.append(f"Entrada {n}: {elemento['error']}")
+            continue
+        try:
+            correctas.append(construir_referencia(elemento["tipo"], elemento["datos"]))
+        except ValueError as exc:
+            titulo = (elemento["datos"].get("titulo") or f"entrada {n}")[:50]
+            errores.append(f"«{titulo}»: {exc}")
+    return correctas, errores
+
+
+def referencias_a_docx(items: list[dict]) -> bytes:
+    """Documento Word con la lista «Referencias» ya en APA 7 (sangría francesa, cursivas)."""
+    from docx import Document
+
+    doc = Document()
+    doc.add_paragraph("Referencias")
+    for item in ordenar_items(items):
+        par = doc.add_paragraph()
+        for parte in item["partes"]:
+            par.add_run(parte["texto"]).italic = bool(parte.get("cursiva"))
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        src = Path(tmp_dir) / "referencias.docx"
+        doc.save(str(src))
+        dst = Path(tmp_dir) / "referencias_APA7.docx"
+        format_file(src, dst, cfg=load_config(overrides={"portada": {"activar": False}}))
+        return dst.read_bytes()

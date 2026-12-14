@@ -188,6 +188,13 @@ div.st-key-preview_panel img {{ border: 1px solid var(--borde); border-radius: 6
 .lista-cita small {{ color: var(--texto-suave); }}
 .sec-t {{ font-weight: 700; font-size: 1.05rem; margin: 1.1rem 0 .3rem; }}
 
+
+/* ---------- referencias ---------- */
+.ref-item {{ padding: .55rem .9rem .55rem 2.2rem; text-indent: -1.3rem; line-height: 1.55; }}
+.ref-aviso {{ color: #92400E; font-size: .82rem; display: block; text-indent: 0; margin-top: .2rem; }}
+.vacio-lista {{ text-align: center; color: var(--texto-suave); padding: 2rem 1rem;
+  border: 2px dashed var(--borde); border-radius: 12px; }}
+
 @media (max-width: 640px) {{
   .hero .hero-t {{ font-size: 1.8rem; }}
   .hero p {{ font-size: 1rem; }}

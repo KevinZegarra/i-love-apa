@@ -410,11 +410,15 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-- Diez herramientas: ocho de formato (completo, sin portada, estudiante/profesional, Markdown a
+- Once herramientas: ocho de formato (completo, sin portada, estudiante/profesional, Markdown a
   Word, personalizar, exportar a PDF, **pegar texto** sin subir archivo y **varios archivos** a la
   vez con descarga en `.zip`) y dos de análisis que no modifican tu archivo: el
   **Revisor APA** (informe de errores, avisos e información, descargable) y **Citas y
-  referencias** (citas sin referencia y referencias sin cita). Además, una guía rápida.
+  referencias** (citas sin referencia y referencias sin cita). Además, el **Generador de
+  referencias** (a mano, por DOI o importando BibTeX/RIS de Zotero y Mendeley; lista ordenada, con
+  cursivas, descargable en Word) y una guía rápida.
+- Opciones nuevas al formatear: **índice de contenido general** (1 a 5 niveles) y conversión
+  automática de **citas largas** (40 palabras o más) a cita en bloque.
 - **Vista previa en vivo** del documento: necesita [LibreOffice](https://www.libreoffice.org/)
   instalado. Sin él, la app funciona igual pero sin vista previa ni PDF.
 - **Tablas y figuras:** detecta las del documento, propone un nombre para cada una (puedes

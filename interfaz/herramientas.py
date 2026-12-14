@@ -18,7 +18,7 @@ class Herramienta:
     secciones: tuple[str, ...] = ("portada",)
     salida_pdf: bool = False
     ayuda: str = ""
-    # "formato", "revisar", "citas", "pegar" (texto pegado) o "lote" (varios archivos)
+    # "formato", "revisar", "citas", "pegar" (texto pegado), "lote" (varios archivos) o "referencias"
     modo: str = "formato"
 
 
@@ -114,6 +114,14 @@ HERRAMIENTAS: tuple[Herramienta, ...] = (
         descripcion="Formatea muchos trabajos de una vez y descárgalos juntos en un .zip.",
         secciones=("portada",),
         modo="lote",
+    ),
+    Herramienta(
+        id="referencias",
+        icono="📚",
+        tinte="#DBEAFE",
+        titulo="Generador de referencias",
+        descripcion="Crea referencias APA 7 a mano, por DOI o desde Zotero y Mendeley, ya ordenadas.",
+        modo="referencias",
     ),
 )
 

@@ -14,6 +14,12 @@ from interfaz.estilos import inyectar_estilos
 from interfaz.helpers import (
     build_overrides,
     citas_bytes,
+    construir_referencia,
+    importar_referencias,
+    ordenar_items,
+    referencia_desde_doi,
+    referencia_en_html,
+    referencias_a_docx,
     detectar_bytes,
     GRAVEDADES,
     informe_en_texto,
@@ -162,6 +168,21 @@ def _opciones_formato(k, cfg: dict, valores: dict) -> None:
         "Ordenar las referencias alfabéticamente",
         value=bool(cfg["referencias"]["ordenar_alfabeticamente"]), key=k("orden"),
     )
+    valores["cita_en_bloque.detectar_automaticamente"] = st.checkbox(
+        "Convertir citas largas (40 palabras o más) en bloque",
+        value=bool(cfg["cita_en_bloque"].get("detectar_automaticamente", True)), key=k("citalarga"),
+        help="Detecta párrafos entre comillas de 40 palabras o más y les da formato de cita en bloque.",
+    )
+    ig = cfg.get("indice_general", {})
+    valores["indice_general.activar"] = st.checkbox(
+        "Incluir índice de contenido general",
+        value=bool(ig.get("activar", False)), key=k("indicegen"),
+        help="Tabla de contenido con los títulos del trabajo, navegable y con números de página.",
+    )
+    if valores["indice_general.activar"]:
+        valores["indice_general.niveles"] = st.slider(
+            "Niveles de título en el índice", 1, 5, int(ig.get("niveles", 3)), key=k("niveles"),
+        )
 
 
 def _opciones_portada(k, cfg: dict, valores: dict, tipo: str, con_titulo: bool = True) -> None:
@@ -528,7 +549,136 @@ def pantalla_lote(h: Herramienta) -> None:
         st.caption("Revisa cada resultado en Word antes de entregarlo.")
 
 
+_CAMPOS_REF = {
+    "libro": [("titulo", "Título *"), ("edicion", "Edición (ej. 2.ª ed.)"), ("editorial", "Editorial")],
+    "articulo": [("titulo", "Título del artículo *"), ("revista", "Revista *"), ("volumen", "Volumen"),
+                 ("numero", "Número"), ("paginas", "Páginas (ej. 45-60)"), ("doi", "DOI")],
+    "web": [("titulo", "Título de la página *"), ("sitio", "Nombre del sitio web"),
+            ("url", "URL *"), ("fecha", "Fecha de publicación (opcional)")],
+    "tesis": [("titulo", "Título de la tesis *"), ("grado", "Grado (ej. Tesis de licenciatura)"),
+              ("institucion", "Institución *"), ("url", "URL (opcional)")],
+    "informe": [("titulo", "Título del informe *"), ("editorial", "Editorial / Organismo"),
+                ("institucion", "Institución"), ("url", "URL (opcional)")],
+}
+_NOMBRES_TIPO = {"libro": "Libro", "articulo": "Artículo de revista", "web": "Página web",
+                 "tesis": "Tesis", "informe": "Informe"}
+
+
+def _agregar_referencia(ref: dict) -> None:
+    st.session_state.setdefault("refs", []).append(ref)
+
+
+def _parse_autores(texto: str) -> list[dict]:
+    autores = []
+    for linea in texto.splitlines():
+        linea = linea.strip()
+        if not linea:
+            continue
+        apellido, _, nombres = linea.partition(",")
+        autores.append({"apellido": apellido.strip(), "nombres": nombres.strip()})
+    return autores
+
+
+def _referencias_a_mano() -> None:
+    tipo = st.selectbox("Tipo de fuente", list(_NOMBRES_TIPO), format_func=_NOMBRES_TIPO.get, key="ref_tipo")
+    datos: dict = {}
+    es_org = st.checkbox("El autor es una organización", key=f"ref_org_{tipo}")
+    if es_org:
+        datos["organizacion"] = st.text_input("Organización", key=f"ref_o_{tipo}").strip()
+    else:
+        datos["autores"] = _parse_autores(st.text_area(
+            "Autores (uno por línea: Apellido, Nombres)", key=f"ref_a_{tipo}", height=90,
+            placeholder="García, Luis M.\nLópez, Ana",
+        ))
+    datos["anio"] = st.text_input("Año (vacío = s. f.)", key=f"ref_y_{tipo}").strip()
+    columnas = st.columns(2)
+    for n, (campo, etiqueta) in enumerate(_CAMPOS_REF[tipo]):
+        with columnas[n % 2]:
+            datos[campo] = st.text_input(etiqueta, key=f"ref_{tipo}_{campo}").strip()
+    datos = {c: v for c, v in datos.items() if v}
+    if st.button("Agregar a mi lista", type="primary", key="ref_add"):
+        try:
+            _agregar_referencia(construir_referencia(tipo, datos))
+            st.rerun()
+        except ValueError as exc:
+            st.error(str(exc))
+
+
+def _referencias_por_doi() -> None:
+    doi = st.text_input("DOI o enlace doi.org", key="ref_doi", placeholder="10.1000/xyz123")
+    st.caption("Consulta Crossref: necesita conexión a internet. Revisa el resultado.")
+    if st.button("Buscar y agregar", type="primary", key="ref_doi_btn", disabled=not doi.strip()):
+        try:
+            with st.spinner("Consultando Crossref…"):
+                _agregar_referencia(referencia_desde_doi(doi.strip()))
+            st.rerun()
+        except Exception as exc:  # red, DOI inexistente, datos incompletos
+            st.error(f"No se pudo obtener ese DOI: {exc}")
+
+
+def _referencias_importar() -> None:
+    st.caption("Exporta tu biblioteca de Zotero, Mendeley o EndNote como BibTeX (.bib) o RIS y súbela o pégala.")
+    subido = st.file_uploader("Archivo .bib / .ris / .txt", type=["bib", "ris", "txt"], key="ref_file")
+    pegado = st.text_area("…o pega el contenido", height=120, key="ref_pegado")
+    texto = subido.getvalue().decode("utf-8", errors="replace") if subido else pegado
+    if st.button("Importar", type="primary", key="ref_imp", disabled=not texto.strip()):
+        correctas, errores = importar_referencias(texto)
+        for ref in correctas:
+            _agregar_referencia(ref)
+        if correctas:
+            st.success(f"Se importaron {len(correctas)} referencias.")
+        for e in errores:
+            st.warning(e)
+        if not correctas and not errores:
+            st.info("No se encontraron referencias en ese texto.")
+        if correctas and not errores:
+            st.rerun()
+
+
+def pantalla_referencias(h: Herramienta) -> None:
+    _cabecera(h)
+    izq, der = st.columns([1, 1], gap="large")
+    with izq:
+        st.markdown('<div class="paso">1 · Agrega fuentes</div>', unsafe_allow_html=True)
+        t1, t2, t3 = st.tabs(["A mano", "Por DOI", "Importar Zotero / BibTeX"])
+        with t1:
+            _referencias_a_mano()
+        with t2:
+            _referencias_por_doi()
+        with t3:
+            _referencias_importar()
+    with der:
+        st.markdown('<div class="paso">2 · Tu lista de referencias</div>', unsafe_allow_html=True)
+        items = ordenar_items(st.session_state.get("refs", []))
+        if not items:
+            st.markdown('<div class="vacio-lista">Aún no hay referencias.<br>Agrega la primera a la izquierda.</div>',
+                        unsafe_allow_html=True)
+            return
+        for i, item in enumerate(items):
+            c1, c2 = st.columns([12, 1])
+            avisos = "".join(f'<span class="ref-aviso">⚠ {html.escape(a)}</span>' for a in item["advertencias"])
+            c1.markdown(f'<div class="ref-item">{referencia_en_html(item["partes"])}{avisos}</div>',
+                        unsafe_allow_html=True)
+            if c2.button("", icon=":material/close:", key=f"ref_del_{i}_{hash(item['texto'])}", help="Quitar"):
+                st.session_state["refs"].remove(item)
+                st.rerun()
+        st.markdown('<div class="paso">3 · Llévatelas</div>', unsafe_allow_html=True)
+        st.download_button(
+            "Descargar Word (APA 7)", referencias_a_docx(items), "referencias_APA7.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            type="primary", key="ref_dl",
+        )
+        with st.expander("Copiar como texto"):
+            st.code("\n\n".join(i["texto"] for i in items), language=None)
+        if st.button("Vaciar lista", key="ref_clear"):
+            st.session_state["refs"] = []
+            st.rerun()
+
+
 def pantalla_herramienta(h: Herramienta) -> None:
+    if h.modo == "referencias":
+        pantalla_referencias(h)
+        return
     if h.modo in ("revisar", "citas"):
         pantalla_analisis(h)
         return
