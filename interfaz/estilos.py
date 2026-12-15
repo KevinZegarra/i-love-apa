@@ -205,10 +205,11 @@ div.st-key-barra_descarga {{ background: #F0FDF4; border: 1px solid #86EFAC;
 .listo span {{ color: var(--texto-suave); font-size: .9rem; }}
 div.st-key-preview_panel iframe {{ height: min(820px, 78vh) !important; }}
 /* cuadro de subida en español */
-[data-testid="stFileUploaderDropzoneInstructions"] > div {{ visibility: hidden; position: relative; height: 1.4rem; }}
+[data-testid="stFileUploaderDropzoneInstructions"] > div {{ font-size: 0 !important; }}
+[data-testid="stFileUploaderDropzoneInstructions"] small, [data-testid="stFileUploaderDropzoneInstructions"] span {{ display: none !important; }}
+[data-testid="stFileUploaderDropzone"] {{ flex-wrap: wrap; text-align: center; }}
 [data-testid="stFileUploaderDropzoneInstructions"] > div::after {{
-  visibility: visible; position: absolute; left: 0; top: 0; color: var(--texto-suave); font-size: .95rem;
-  content: "Arrastra tu trabajo aquí (.docx, .md o .txt)"; white-space: nowrap; }}
+  content: "Arrastra tu trabajo aquí (.docx, .md o .txt)"; font-size: .95rem; color: var(--texto-suave); }}
 [data-testid="stFileUploaderDropzone"] button > * {{ display: none !important; }}
 [data-testid="stFileUploaderDropzone"] button::after {{ content: "Elegir archivo"; font-size: .95rem; color: #fff; }}
 [data-testid="stFileUploaderDropzone"] button [data-testid="stIconMaterial"] {{ display: none; }}
@@ -327,6 +328,50 @@ div.st-key-rol button[data-selected="true"] {{ background: var(--acento) !import
 div.st-key-rol button[data-selected="true"] p, div.st-key-rol button[data-selected="true"] span {{ color: #fff !important; }}
 .hero p {{ text-wrap: balance; }}
 [data-testid="stFileUploaderDropzoneInstructions"] {{ flex: 0 0 auto; }}
+
+/* =====================  ADAPTACIÓN A TABLET Y MÓVIL  ===================== */
+@media (max-width: 1100px) {{
+  /* vista previa y opciones se apilan; la vista previa deja de ser fija */
+  [data-testid="stHorizontalBlock"]:has(.st-key-preview_panel) {{ flex-wrap: wrap !important; row-gap: 1rem; }}
+  [data-testid="stHorizontalBlock"]:has(.st-key-preview_panel) > [data-testid="stColumn"] {{
+    flex: 1 1 100% !important; width: 100% !important; min-width: 100% !important; }}
+  div.st-key-preview_panel {{ position: static; }}
+  /* tarjetas y bloques con varias columnas: 2 por fila en tablet, 1 en móvil */
+  [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) {{ flex-wrap: wrap !important; row-gap: .5rem; }}
+  [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"] {{
+    flex: 1 1 300px !important; min-width: min(300px, 100%) !important; }}
+  .hero .hero-t {{ font-size: 2.6rem; }}
+}}
+/* el visor no deja hueco bajo el iframe */
+div.st-key-preview_panel [data-testid="stElementContainer"]:has(iframe) {{ height: min(820px, 78vh) !important; flex: 0 0 auto !important; }}
+/* barra de descarga: los botones saltan de línea en vez de cortarse */
+div.st-key-barra_descarga [data-testid="stHorizontalBlock"] {{ flex-wrap: wrap !important; gap: .6rem; }}
+div.st-key-barra_descarga [data-testid="stColumn"] {{ flex: 1 1 200px !important; min-width: 200px !important; }}
+div.st-key-barra_descarga [data-testid="stColumn"]:first-child {{ flex-basis: 260px !important; }}
+.st-key-topbar button {{ min-height: 2.75rem; }}
+
+/* táctil: objetivos de 44 px y texto de 16 px (evita el zoom automático de iOS) */
+@media (pointer: coarse) {{
+  .stButton button, .stDownloadButton button, .st-key-topbar button {{ min-height: 2.75rem; }}
+  [data-baseweb="input"] input, [data-baseweb="textarea"] textarea, [data-baseweb="select"] > div {{
+    min-height: 2.75rem; font-size: 16px !important; }}
+  [data-testid="stCheckbox"] label, [data-testid="stRadio"] label, [data-testid="stToggle"] label {{
+    min-height: 2.75rem; align-items: center; }}
+  [data-testid="stExpander"] summary {{ min-height: 2.75rem; }}
+  [data-baseweb="tab"] {{ min-height: 2.75rem; }}
+}}
+/* sin cursor: nada depende del hover y no se quedan efectos pegados tras tocar */
+@media (hover: none) {{
+  div[class*="st-key-card_"]:hover {{ transform: none; border-color: var(--borde); box-shadow: var(--sombra-suave); }}
+  div[class*="st-key-card_"]:hover .card-icono {{ background: var(--acento-suave); color: var(--acento); transform: none; }}
+  div[class*="st-key-card_"]:hover .stButton button {{ padding-left: 0; }}
+  [data-testid="stFileUploaderDropzone"]:hover {{ transform: none; }}
+}}
+@media (max-width: 640px) {{
+  .block-container {{ padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }}
+  .grupo-t {{ margin-top: 1.6rem; }}
+  .herr-cab {{ align-items: flex-start; }}
+}}
 
 @media (prefers-reduced-motion: reduce) {{
   *, *::before, *::after {{ transition: none !important; animation: none !important; transform: none !important; }}
