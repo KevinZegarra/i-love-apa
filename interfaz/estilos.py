@@ -162,7 +162,7 @@ div.st-key-preview_panel {{
 }}
 .vacio {{ text-align: center; color: var(--texto-suave); padding: 3.5rem 1rem; line-height: 1.7;
   border: 2px dashed var(--borde); border-radius: 12px; }}
-.paginas {{ color: var(--texto-suave); font-size: .88rem; padding-top: 1.9rem; }}
+.paginas {{ color: var(--texto-suave); font-size: .88rem; padding: .2rem 0 .5rem; }}
 div.st-key-preview_panel img {{ border: 1px solid var(--borde); border-radius: 6px;
   box-shadow: 0 4px 14px rgba(15,23,42,.10); }}
 
@@ -194,6 +194,24 @@ div.st-key-preview_panel img {{ border: 1px solid var(--borde); border-radius: 6
 .ref-aviso {{ color: #92400E; font-size: .82rem; display: block; text-indent: 0; margin-top: .2rem; }}
 .vacio-lista {{ text-align: center; color: var(--texto-suave); padding: 2rem 1rem;
   border: 2px dashed var(--borde); border-radius: 12px; }}
+
+
+/* ---------- flujo simplificado ---------- */
+.grupo-t {{ font-size: 1.15rem; font-weight: 800; margin: 1.6rem 0 .6rem; color: var(--texto); }}
+.archivo-ok {{ background: #fff; border: 1px solid var(--borde); border-radius: 10px; padding: .65rem .9rem; }}
+.siguiente {{ color: var(--texto-suave); text-align: center; padding: 1.2rem 1rem; }}
+div.st-key-barra_descarga {{ background: #fff; border: 1px solid #A7F3D0; border-left: 5px solid #10B981;
+  border-radius: 12px; padding: .8rem 1rem; margin-bottom: .6rem; }}
+.listo span {{ color: var(--texto-suave); font-size: .9rem; }}
+div.st-key-preview_panel iframe {{ height: min(820px, 78vh) !important; }}
+/* cuadro de subida en español */
+[data-testid="stFileUploaderDropzoneInstructions"] > div {{ visibility: hidden; position: relative; height: 1.4rem; }}
+[data-testid="stFileUploaderDropzoneInstructions"] > div::after {{
+  visibility: visible; position: absolute; left: 0; top: 0; color: var(--texto-suave); font-size: .95rem;
+  content: "Arrastra tu trabajo aquí (.docx, .md o .txt)"; white-space: nowrap; }}
+[data-testid="stFileUploaderDropzone"] button > * {{ display: none !important; }}
+[data-testid="stFileUploaderDropzone"] button::after {{ content: "Elegir archivo"; font-size: .95rem; color: #fff; }}
+[data-testid="stFileUploaderDropzone"] button [data-testid="stIconMaterial"] {{ display: none; }}
 
 @media (max-width: 640px) {{
   .hero .hero-t {{ font-size: 1.8rem; }}

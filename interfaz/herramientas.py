@@ -28,9 +28,8 @@ HERRAMIENTAS: tuple[Herramienta, ...] = (
         icono="📘",
         tinte="#E0E7FF",
         titulo="Formato APA completo",
-        descripcion="Portada, títulos, citas, referencias y número de página, todo en un paso.",
-        forzar={"portada": {"activar": True}},
-        secciones=("portada",),
+        descripcion="Portada, títulos, citas, referencias y números de página, listos en un paso.",
+        secciones=("tipo", "portada"),
     ),
     Herramienta(
         id="sin_portada",
@@ -53,8 +52,8 @@ HERRAMIENTAS: tuple[Herramienta, ...] = (
         id="markdown",
         icono="✍️",
         tinte="#DCFCE7",
-        titulo="Markdown a Word APA",
-        descripcion="Convierte un .md o .txt en un documento Word listo en APA 7.",
+        titulo="Texto con formato simple",
+        descripcion="Convierte un archivo .md o .txt escrito con marcas simples (#, >, *) en Word APA 7.",
         extensiones=("md", "txt"),
         secciones=("portada",),
         ayuda=(

@@ -420,6 +420,11 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+- **Inicio:** sube tu trabajo directo desde la portada (o prueba con un ejemplo); las herramientas
+  están agrupadas en *Dar formato*, *Revisar* y *Crear referencias*, y el resto en «Más herramientas».
+  La pantalla de formato muestra solo el cuadro de subida hasta que hay un archivo; luego, vista
+  previa a la izquierda, opciones a la derecha y los botones de descarga arriba. La vista previa se
+  actualiza sola.
 - Once herramientas: ocho de formato (completo, sin portada, estudiante/profesional, Markdown a
   Word, personalizar, exportar a PDF, **pegar texto** sin subir archivo y **varios archivos** a la
   vez con descarga en `.zip`) y dos de análisis que no modifican tu archivo: el

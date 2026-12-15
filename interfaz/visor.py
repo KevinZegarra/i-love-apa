@@ -17,7 +17,7 @@ _PLANTILLA = """<!doctype html><html><head><meta charset="utf-8"><style>
 background:#2B2F3A;color:#fff;padding:6px 10px;border-radius:8px;font-size:13px;box-shadow:0 4px 14px #0005}
 #bar button{background:none;border:0;color:#fff;font-size:17px;cursor:pointer;padding:2px 7px;border-radius:5px}
 #bar button:hover{background:#ffffff26}
-#bar{white-space:nowrap}#bar input{width:42px;text-align:center;background:#454B5A;color:#fff;border:0;border-radius:4px;padding:4px}
+@media(max-width:600px){#th{display:none}#pg{padding:10px 8px 72px}}#bar{white-space:nowrap}#bar input{width:42px;text-align:center;background:#454B5A;color:#fff;border:0;border-radius:4px;padding:4px}
 #z{min-width:46px;text-align:center;background:#454B5A;border-radius:4px;padding:4px 6px}
 #bar i{width:1px;height:18px;background:#ffffff44;margin:0 4px}
 </style></head><body><div id="v"><div id="th">__MINIS__</div><div id="pg">__PAGINAS__</div>
