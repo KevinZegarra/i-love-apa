@@ -200,8 +200,8 @@ div.st-key-preview_panel img {{ border: 1px solid var(--borde); border-radius: 6
 .grupo-t {{ font-size: 1.15rem; font-weight: 800; margin: 1.6rem 0 .6rem; color: var(--texto); }}
 .archivo-ok {{ background: #fff; border: 1px solid var(--borde); border-radius: 10px; padding: .65rem .9rem; }}
 .siguiente {{ color: var(--texto-suave); text-align: center; padding: 1.2rem 1rem; }}
-div.st-key-barra_descarga {{ background: #fff; border: 1px solid #A7F3D0; border-left: 5px solid #10B981;
-  border-radius: 12px; padding: .8rem 1rem; margin-bottom: .6rem; }}
+div.st-key-barra_descarga {{ background: #F0FDF4; border: 1px solid #86EFAC;
+  border-radius: 14px; padding: .8rem 1rem; margin-bottom: .6rem; }}
 .listo span {{ color: var(--texto-suave); font-size: .9rem; }}
 div.st-key-preview_panel iframe {{ height: min(820px, 78vh) !important; }}
 /* cuadro de subida en español */
@@ -213,8 +213,130 @@ div.st-key-preview_panel iframe {{ height: min(820px, 78vh) !important; }}
 [data-testid="stFileUploaderDropzone"] button::after {{ content: "Elegir archivo"; font-size: .95rem; color: #fff; }}
 [data-testid="stFileUploaderDropzone"] button [data-testid="stIconMaterial"] {{ display: none; }}
 
+
+/* =====================  PULIDO VISUAL  ===================== */
+:root {{ --sombra-suave: 0 1px 2px rgba(15,23,42,.05), 0 8px 24px rgba(15,23,42,.06);
+  --sombra-acento: 0 2px 4px rgba(79,70,229,.10), 0 16px 40px rgba(79,70,229,.16);
+  --salida: cubic-bezier(.22,1,.36,1); }}
+.stApp {{ background-image: radial-gradient(1000px 420px at 50% -120px, #E0E7FF 0%, rgba(224,231,255,0) 70%);
+  background-repeat: no-repeat; }}
+:focus-visible {{ outline: 3px solid #A5B4FC !important; outline-offset: 2px; }}
+::selection {{ background: #C7D2FE; color: var(--texto); }}
+
+/* barra superior */
+.st-key-topbar {{ box-shadow: var(--sombra-suave); border-radius: 16px; }}
+.st-key-topbar [data-testid="stColumn"]:not(:first-child) .stButton {{ display: flex; justify-content: flex-end; }}
+.st-key-topbar button {{
+  width: auto !important; min-height: 2.6rem; padding: .5rem 1.4rem; font-size: 1rem;
+  border: 1px solid var(--borde); background: #fff; border-radius: 12px;
+  transition: background .18s var(--salida), border-color .18s var(--salida), color .18s var(--salida);
+}}
+.st-key-topbar button:hover {{ border-color: #A5B4FC; color: var(--acento-hover); background: var(--acento-suave); }}
+.st-key-topbar button:active {{ transform: translateY(1px); }}
+
+/* hero */
+.hero {{ padding: 2.2rem 0 1.4rem; }}
+.hero .hero-t {{ font-size: 3.2rem; letter-spacing: -1.6px; line-height: 1.08; text-wrap: balance;
+  max-width: 880px; margin: 0 auto .9rem; }}
+.hero p {{ font-size: 1.2rem; color: #334155; max-width: 560px; line-height: 1.5; }}
+
+/* zona de subida: protagonista */
+[data-testid="stFileUploaderDropzone"] {{
+  background: #fff; border: 2px dashed #818CF8; border-radius: 20px; padding: 2.4rem 1.5rem;
+  box-shadow: var(--sombra-suave); justify-content: center; gap: 1.2rem;
+  transition: border-color .2s var(--salida), box-shadow .2s var(--salida), background .2s var(--salida), transform .2s var(--salida);
+}}
+[data-testid="stFileUploaderDropzone"]:hover, [data-testid="stFileUploaderDropzone"]:focus-within {{
+  border-style: solid; border-color: var(--acento); background: #FAFAFF;
+  box-shadow: var(--sombra-acento), 0 0 0 4px rgba(99,102,241,.14); transform: translateY(-2px);
+}}
+[data-testid="stFileUploaderDropzone"] button {{
+  padding: .85rem 1.7rem !important; border-radius: 12px !important; font-weight: 700;
+  box-shadow: 0 6px 16px rgba(79,70,229,.30); transition: background .18s var(--salida), transform .18s var(--salida);
+}}
+[data-testid="stFileUploaderDropzone"] button:hover {{ background: var(--acento-hover) !important; transform: translateY(-1px); }}
+[data-testid="stFileUploaderDropzone"] button::after {{ font-size: 1.05rem; font-weight: 700; }}
+[data-testid="stFileUploaderDropzoneInstructions"] > div::after {{ color: #334155; font-size: 1.02rem; }}
+div.st-key-hero_up [data-testid="stFileUploaderDropzone"] {{ padding: 3rem 1.5rem; }}
+
+/* «O prueba con un ejemplo» como enlace */
+div[class*="st-key-hero_ejemplo"] .stButton, div[class*="st-key-ejemplo_"] .stButton {{ display: flex; justify-content: center; }}
+div[class*="st-key-hero_ejemplo"] button, div[class*="st-key-ejemplo_"] button {{
+  color: var(--acento-hover); font-weight: 600; text-decoration: underline; text-underline-offset: 4px;
+  text-decoration-color: #A5B4FC; background: transparent; border: 0; padding: .5rem 1rem;
+}}
+div[class*="st-key-hero_ejemplo"] button:hover, div[class*="st-key-ejemplo_"] button:hover {{
+  text-decoration-color: var(--acento); background: var(--acento-suave);
+}}
+
+/* selector Estudiante / Docente */
+div.st-key-rol {{ width: 100%; text-align: center; margin: .4rem 0 .2rem; }}
+div.st-key-rol label p {{ font-size: .95rem; font-weight: 600; color: #334155; }}
+div.st-key-rol [data-testid="stButtonGroup"] {{ align-items: center; }}
+div.st-key-rol [role="radiogroup"] {{
+  display: inline-flex; gap: .3rem; padding: .3rem; background: #fff; border: 1px solid var(--borde);
+  border-radius: 14px; box-shadow: var(--sombra-suave);
+}}
+div.st-key-rol button {{
+  min-height: 2.7rem; padding: .5rem 1.6rem; font-size: 1rem; font-weight: 600; border: 0; border-radius: 10px;
+  background: transparent; color: #334155; transition: background .18s var(--salida), color .18s var(--salida);
+}}
+div.st-key-rol button:hover {{ background: var(--acento-suave); color: var(--acento-hover); }}
+div.st-key-rol button[data-selected="true"] {{ background: var(--acento); color: #fff; box-shadow: 0 4px 12px rgba(79,70,229,.30); }}
+div.st-key-rol button[data-selected="true"] * {{ color: #fff !important; }}
+
+/* grupos y tarjetas */
+.grupo-t {{ font-size: 1.3rem; letter-spacing: -.3px; margin: 2.2rem 0 .8rem; }}
+div[class*="st-key-card_"] {{
+  display: flex; flex-direction: column; min-height: 235px; padding: 1.5rem 1.5rem 1.1rem; gap: .35rem;
+  border-radius: 18px; box-shadow: var(--sombra-suave);
+  transition: transform .25s var(--salida), box-shadow .25s var(--salida), border-color .25s var(--salida);
+}}
+div[class*="st-key-card_"]:hover, div[class*="st-key-card_"]:has(button:focus-visible) {{
+  transform: translateY(-5px); border-color: #818CF8; box-shadow: var(--sombra-acento);
+}}
+div[class*="st-key-card_"]:has(button:focus-visible) {{ outline: 3px solid #A5B4FC; outline-offset: 2px; }}
+div[class*="st-key-card_"] button:focus-visible {{ outline: none !important; }}
+.card-icono {{
+  width: 56px; height: 56px; border-radius: 16px; background: var(--acento-suave); color: var(--acento);
+  border: 1px solid #E0E7FF; transition: background .25s var(--salida), color .25s var(--salida), transform .25s var(--salida);
+}}
+div[class*="st-key-card_"]:hover .card-icono {{ background: var(--acento); color: #fff; transform: scale(1.06) rotate(-3deg); }}
+.card-titulo {{ font-size: 1.2rem; letter-spacing: -.2px; }}
+.card-desc {{ font-size: .95rem; color: #475569; line-height: 1.55; }}
+div[class*="st-key-card_"] [data-testid="stElementContainer"]:has(.stButton) {{ margin-top: auto; }}
+div[class*="st-key-card_"] .stButton button {{ padding: .6rem 0 0; font-size: 1rem; transition: padding .25s var(--salida); }}
+div[class*="st-key-card_"]:hover .stButton button {{ padding-left: .35rem; }}
+.herr-cab .card-icono {{ width: 56px; height: 56px; }}
+
+/* botones principales y secundarios */
+.stButton button[kind="secondary"], .stDownloadButton button[kind="secondary"] {{ border-radius: 12px; }}
+.stButton button, .stDownloadButton button {{ transition: background .18s var(--salida), box-shadow .18s var(--salida), transform .18s var(--salida); }}
+.stDownloadButton button:hover:not(:disabled) {{ transform: translateY(-1px); box-shadow: 0 8px 20px rgba(22,163,74,.28); }}
+.stDownloadButton button, .stButton button[kind="primary"] {{ box-shadow: 0 4px 12px rgba(15,23,42,.12); }}
+
+/* ajustes de alineación */
+div.st-key-hero_ejemplo .stButton {{ width: 100% !important; display: flex; justify-content: center; }}
+div.st-key-rol [data-testid="stButtonGroup"] {{ width: 100% !important; display: flex; flex-direction: column; align-items: center; }}
+div.st-key-rol {{ text-align: center; }}
+
+.st-key-topbar [data-testid="stColumn"]:first-child {{ flex: 1 1 auto !important; }}
+.st-key-topbar [data-testid="stColumn"]:not(:first-child) {{ flex: 0 0 auto !important; width: auto !important; }}
+div.st-key-rol, div.st-key-hero_ejemplo {{ display: flex; flex-direction: column; align-items: center; width: 100% !important; }}
+div.st-key-rol button[data-selected="true"] {{ background: var(--acento) !important; color: #fff !important; }}
+div.st-key-rol button[data-selected="true"] p, div.st-key-rol button[data-selected="true"] span {{ color: #fff !important; }}
+.hero p {{ text-wrap: balance; }}
+[data-testid="stFileUploaderDropzoneInstructions"] {{ flex: 0 0 auto; }}
+
+@media (prefers-reduced-motion: reduce) {{
+  *, *::before, *::after {{ transition: none !important; animation: none !important; transform: none !important; }}
+}}
+
 @media (max-width: 640px) {{
-  .hero .hero-t {{ font-size: 1.8rem; }}
+  .hero .hero-t {{ font-size: 2.1rem; letter-spacing: -1px; }}
+  .hero {{ padding: 1.2rem 0 1rem; }}
+  .st-key-topbar button {{ padding: .45rem .8rem; font-size: .95rem; }}
+  div.st-key-hero_up [data-testid="stFileUploaderDropzone"] {{ padding: 2rem 1rem; }}
   .hero p {{ font-size: 1rem; }}
   .herr-cab .herr-t {{ font-size: 1.35rem; }}
   .st-key-topbar button {{ font-size: .72rem; padding: .2rem .25rem; }}

@@ -33,6 +33,7 @@ from interfaz.helpers import (
     pdf_a_imagenes,
     ROOT_DIR,
 )
+from interfaz.iconos import icono_svg
 from interfaz.visor import visor_html
 from interfaz.herramientas import HERRAMIENTAS, POR_ID, Herramienta
 
@@ -51,7 +52,7 @@ def ir(vista: str, herramienta: str | None = None) -> None:
 
 def barra_superior() -> None:
     with st.container(key="topbar"):
-        c_marca, c_inicio, c_guia = st.columns([4, 1.2, 1.2])
+        c_marca, c_inicio, c_guia = st.columns([4, 1.3, 1.3])
         c_marca.markdown(
             '<span class="marca">I <span class="corazon">♥</span> APA</span>',
             unsafe_allow_html=True,
@@ -122,27 +123,29 @@ GRUPOS = (
 )
 
 
+def _tarjeta(h: Herramienta, hay_lo: bool) -> None:
+    no_disponible = h.salida_pdf and not hay_lo
+    with st.container(key=f"card_{h.id}"):
+        aviso = (
+            '<span class="card-aviso">Requiere LibreOffice instalado</span>'
+            if no_disponible else ""
+        )
+        st.markdown(
+            f'<div class="card-icono">{icono_svg(h.id, h.icono)}</div>'
+            f'<p class="card-titulo">{html.escape(h.titulo)}</p>'
+            f'<p class="card-desc">{html.escape(h.descripcion)}</p>{aviso}',
+            unsafe_allow_html=True,
+        )
+        st.button("Abrir →", key=f"abrir_{h.id}", on_click=ir, args=("herramienta", h.id),
+                  disabled=no_disponible)
+
+
 def _tarjetas(herramientas: list[Herramienta], hay_lo: bool) -> None:
     for inicio in range(0, len(herramientas), 3):
         columnas = st.columns(3, gap="medium")
         for col, h in zip(columnas, herramientas[inicio:inicio + 3]):
-            no_disponible = h.salida_pdf and not hay_lo
             with col:
-                with st.container(key=f"card_{h.id}"):
-                    aviso = (
-                        '<span class="card-aviso">Requiere LibreOffice instalado</span>'
-                        if no_disponible else ""
-                    )
-                    st.markdown(
-                        f'<div class="card-icono" style="background:{h.tinte}">{h.icono}</div>'
-                        f'<p class="card-titulo">{html.escape(h.titulo)}</p>'
-                        f'<p class="card-desc">{html.escape(h.descripcion)}</p>{aviso}',
-                        unsafe_allow_html=True,
-                    )
-                    st.button(
-                        "Abrir →", key=f"abrir_{h.id}", on_click=ir, args=("herramienta", h.id),
-                        disabled=no_disponible,
-                    )
+                _tarjeta(h, hay_lo)
 
 
 def pantalla_inicio() -> None:
@@ -169,12 +172,15 @@ def pantalla_inicio() -> None:
     grupos = list(GRUPOS)
     if rol == "Docente":
         grupos = [grupos[1], grupos[0], grupos[2]]
-    for titulo, ids in grupos:
-        st.markdown(f'<div class="grupo-t">{titulo}</div>', unsafe_allow_html=True)
-        _tarjetas([POR_ID[i] for i in ids], hay_lo)
+    columnas = st.columns(3, gap="medium")
+    for col, (titulo, ids) in zip(columnas, grupos):
+        with col:
+            st.markdown(f'<div class="grupo-t">{titulo}</div>', unsafe_allow_html=True)
+            for i in ids:
+                _tarjeta(POR_ID[i], hay_lo)
     usados = {i for _, ids in GRUPOS for i in ids}
-    with st.expander("Más herramientas"):
-        _tarjetas([x for x in HERRAMIENTAS if x.id not in usados], hay_lo)
+    st.markdown('<div class="grupo-t">Más herramientas</div>', unsafe_allow_html=True)
+    _tarjetas([x for x in HERRAMIENTAS if x.id not in usados], hay_lo)
 
 
 def pantalla_guia() -> None:
@@ -414,7 +420,7 @@ def _panel_tablas_figuras(h: Herramienta, archivo) -> dict | None:
 def _cabecera(h: Herramienta) -> None:
     st.button("← Volver al inicio", key="volver", on_click=ir, args=("inicio",))
     st.markdown(
-        f'<div class="herr-cab"><div class="card-icono" style="background:{h.tinte}">{h.icono}</div>'
+        f'<div class="herr-cab"><div class="card-icono">{icono_svg(h.id, h.icono)}</div>'
         f'<div><div class="herr-t">{html.escape(h.titulo)}</div><p>{html.escape(h.descripcion)}</p></div></div>',
         unsafe_allow_html=True,
     )
