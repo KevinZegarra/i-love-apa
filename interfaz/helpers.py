@@ -235,6 +235,25 @@ GRAVEDADES = (
 )
 
 
+COMO_ARREGLARLO = {
+    "ref_desordenada": "Ordena la lista de la A a la Z por el apellido del primer autor.",
+    "ref_sin_cita": "Cita esa fuente en el texto o quítala de la lista de referencias.",
+    "cita_sin_referencia": "Agrega la referencia completa al final del trabajo.",
+    "ref_sin_anio": "Agrega el año de publicación, o escribe (s. f.) si no tiene.",
+    "ref_sin_doi": "Si la fuente tiene DOI, agrégalo en formato https://doi.org/…",
+    "ref_sin_punto_final": "Termina la referencia con punto (salvo que acabe en URL o DOI).",
+    "ref_duplicada": "Deja una sola copia de la referencia repetida.",
+    "falta_resumen": "Agrega una sección «Resumen» de 150 a 250 palabras.",
+    "falta_referencias": "Agrega una sección «Referencias» al final.",
+    "resumen_longitud": "Ajusta el resumen a un solo párrafo de 150 a 250 palabras.",
+    "titulos_saltados": "No saltes niveles: después de un nivel 1 va un nivel 2, no un nivel 3.",
+    "cita_larga_sin_bloque": "Las citas de 40 palabras o más van en bloque, con sangría y sin comillas.",
+    "parrafo_muy_largo": "Divide el párrafo en dos o más ideas.",
+    "ampersand_en_espanol": "En español usa «y» en lugar de «&» dentro del texto.",
+    "espacios_dobles": "Deja un solo espacio entre palabras.",
+}
+
+
 def informe_en_texto(nombre: str, informe: dict) -> str:
     """Versión en texto plano del informe, para descargar."""
     r = informe["resumen"]
@@ -247,7 +266,9 @@ def informe_en_texto(nombre: str, informe: dict) -> str:
         lineas.append(titulo.upper())
         for a in items:
             donde = f" [{a['ubicacion']}]" if a.get("ubicacion") else ""
-            lineas.append(f"- ({a['id']}){donde} {a['mensaje']}")
+            lineas.append(f"- {a['mensaje']}{donde}")
+            if a["id"] in COMO_ARREGLARLO:
+                lineas.append(f"  Cómo corregirlo: {COMO_ARREGLARLO[a['id']]}")
         lineas.append("")
     return "\n".join(lineas)
 

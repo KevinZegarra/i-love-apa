@@ -209,7 +209,7 @@ div.st-key-preview_panel iframe {{ height: min(820px, 78vh) !important; }}
 [data-testid="stFileUploaderDropzoneInstructions"] small, [data-testid="stFileUploaderDropzoneInstructions"] span {{ display: none !important; }}
 [data-testid="stFileUploaderDropzone"] {{ flex-wrap: wrap; text-align: center; }}
 [data-testid="stFileUploaderDropzoneInstructions"] > div::after {{
-  content: "Arrastra tu trabajo aquí (.docx, .md o .txt)"; font-size: .95rem; color: var(--texto-suave); }}
+  content: "Arrastra tu archivo aquí"; font-size: .95rem; color: var(--texto-suave); }}
 [data-testid="stFileUploaderDropzone"] button > * {{ display: none !important; }}
 [data-testid="stFileUploaderDropzone"] button::after {{ content: "Elegir archivo"; font-size: .95rem; color: #fff; }}
 [data-testid="stFileUploaderDropzone"] button [data-testid="stIconMaterial"] {{ display: none; }}
@@ -347,6 +347,13 @@ div[data-testid="stExpander"] {{ margin-top: .8rem; }}
   .contador b {{ font-size: 1.5rem; }}
   .contador span {{ font-size: .8rem; }}
 }}
+
+/* lista de referencias: cada una en su tarjeta, con «quitar» en la misma línea (también en móvil) */
+div[class*="st-key-refrow_"] [data-testid="stHorizontalBlock"] {{ flex-wrap: nowrap !important; align-items: center; gap: .3rem;
+  background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: .15rem .5rem .15rem 0; margin-bottom: .5rem; }}
+div[class*="st-key-refrow_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:first-child {{ flex: 1 1 0 !important; min-width: 0 !important; }}
+div[class*="st-key-refrow_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:last-child {{ flex: 0 0 2.75rem !important; min-width: 2.75rem !important; width: 2.75rem !important; }}
+.ref-item {{ overflow-wrap: anywhere; padding-top: .7rem; padding-bottom: .7rem; }}
 
 /* =====================  ADAPTACIÓN A TABLET Y MÓVIL  ===================== */
 @media (max-width: 1100px) {{

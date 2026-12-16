@@ -23,6 +23,7 @@ from interfaz.helpers import (
     referencias_a_docx,
     detectar_bytes,
     GRAVEDADES,
+    COMO_ARREGLARLO,
     informe_en_texto,
     revisar_bytes,
     find_libreoffice,
@@ -467,25 +468,6 @@ def _mostrar_revision(nombre: str, informe: dict) -> None:
                        f"informe_{nombre}.txt", "text/plain", key="dl_informe")
 
 
-COMO_ARREGLARLO = {
-    "ref_desordenada": "Ordena la lista de la A a la Z por el apellido del primer autor.",
-    "ref_sin_cita": "Cita esa fuente en el texto o quítala de la lista de referencias.",
-    "cita_sin_referencia": "Agrega la referencia completa al final del trabajo.",
-    "ref_sin_anio": "Agrega el año de publicación, o escribe (s. f.) si no tiene.",
-    "ref_sin_doi": "Si la fuente tiene DOI, agrégalo en formato https://doi.org/…",
-    "ref_sin_punto_final": "Termina la referencia con punto (salvo que acabe en URL o DOI).",
-    "ref_duplicada": "Deja una sola copia de la referencia repetida.",
-    "falta_resumen": "Agrega una sección «Resumen» de 150 a 250 palabras.",
-    "falta_referencias": "Agrega una sección «Referencias» al final.",
-    "resumen_longitud": "Ajusta el resumen a un solo párrafo de 150 a 250 palabras.",
-    "titulos_saltados": "No saltes niveles: después de un nivel 1 va un nivel 2, no un nivel 3.",
-    "cita_larga_sin_bloque": "Las citas de 40 palabras o más van en bloque, con sangría y sin comillas.",
-    "parrafo_muy_largo": "Divide el párrafo en dos o más ideas.",
-    "ampersand_en_espanol": "En español usa «y» en lugar de «&» dentro del texto.",
-    "espacios_dobles": "Deja un solo espacio entre palabras.",
-}
-
-
 def _lista_citas(titulo: str, items: list[dict], vacio: str, referencia: bool) -> None:
     st.markdown(f'<div class="sec-t">{titulo} ({len(items)})</div>', unsafe_allow_html=True)
     if not items:
@@ -758,13 +740,15 @@ def pantalla_referencias(h: Herramienta) -> None:
                         unsafe_allow_html=True)
             return
         for i, item in enumerate(items):
-            c1, c2 = st.columns([12, 1])
-            avisos = "".join(f'<span class="ref-aviso">⚠ {html.escape(a)}</span>' for a in item["advertencias"])
-            c1.markdown(f'<div class="ref-item">{referencia_en_html(item["partes"])}{avisos}</div>',
-                        unsafe_allow_html=True)
-            if c2.button("", icon=":material/close:", key=f"ref_del_{i}_{hash(item['texto'])}", help="Quitar"):
-                st.session_state["refs"].remove(item)
-                st.rerun()
+            with st.container(key=f"refrow_{i}"):
+                c1, c2 = st.columns([12, 1], vertical_alignment="center")
+                avisos = "".join(f'<span class="ref-aviso">⚠ {html.escape(a)}</span>' for a in item["advertencias"])
+                c1.markdown(f'<div class="ref-item">{referencia_en_html(item["partes"])}{avisos}</div>',
+                            unsafe_allow_html=True)
+                if c2.button("", icon=":material/close:", key=f"ref_del_{i}_{hash(item['texto'])}",
+                             help="Quitar esta referencia"):
+                    st.session_state["refs"].remove(item)
+                    st.rerun()
         st.markdown('<div class="paso">3 · Llévatelas</div>', unsafe_allow_html=True)
         st.download_button(
             "Descargar Word (APA 7)", referencias_a_docx(items), "referencias_APA7.docx",
