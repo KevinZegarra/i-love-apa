@@ -8,3 +8,8 @@ __pycache__/
 salida/
 .DS_Store
 ~$*
+
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
