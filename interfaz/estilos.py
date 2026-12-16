@@ -329,6 +329,25 @@ div.st-key-rol button[data-selected="true"] p, div.st-key-rol button[data-select
 .hero p {{ text-wrap: balance; }}
 [data-testid="stFileUploaderDropzoneInstructions"] {{ flex: 0 0 auto; }}
 
+/* revisor: mensaje primero, ubicación como etiqueta, pista de corrección */
+.adv-top {{ display: flex; justify-content: space-between; align-items: flex-start; gap: .8rem; }}
+.adv-msg {{ font-weight: 600; }}
+.adv .adv-ub {{ float: none; flex: none; white-space: nowrap; }}
+.adv-pista {{ margin-top: .3rem; font-size: .92rem; color: #475569; }}
+.adv-error .adv-msg::before {{ content: "● "; color: #DC2626; }}
+.adv-aviso .adv-msg::before {{ content: "● "; color: #D97706; }}
+.adv-info .adv-msg::before {{ content: "● "; color: #0284C7; }}
+.contadores {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); }}
+.contador {{ min-width: 0; }}
+div[data-testid="stExpander"] {{ margin-top: .8rem; }}
+@media (max-width: 480px) {{
+  .adv-top {{ flex-direction: column; gap: .3rem; }}
+  .contadores.c4 {{ grid-template-columns: 1fr 1fr; }}
+  .contador {{ padding: .7rem .8rem; }}
+  .contador b {{ font-size: 1.5rem; }}
+  .contador span {{ font-size: .8rem; }}
+}}
+
 /* =====================  ADAPTACIÓN A TABLET Y MÓVIL  ===================== */
 @media (max-width: 1100px) {{
   /* vista previa y opciones se apilan; la vista previa deja de ser fija */

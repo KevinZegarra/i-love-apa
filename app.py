@@ -456,12 +456,34 @@ def _mostrar_revision(nombre: str, informe: dict) -> None:
         st.markdown(f'<div class="sec-t">{icono} {titulo} ({len(items)})</div>', unsafe_allow_html=True)
         for a in items:
             ub = f'<span class="adv-ub">{html.escape(a["ubicacion"])}</span>' if a.get("ubicacion") else ""
+            pista = COMO_ARREGLARLO.get(a["id"])
+            pista_html = f'<div class="adv-pista"><b>Cómo corregirlo:</b> {html.escape(pista)}</div>' if pista else ""
             st.markdown(
-                f'<div class="adv {clase}">{ub}<span class="adv-id">{html.escape(a["id"])}</span>'
-                f'{html.escape(a["mensaje"])}</div>', unsafe_allow_html=True,
+                f'<div class="adv {clase}" title="{html.escape(a["id"])}">'
+                f'<div class="adv-top"><span class="adv-msg">{html.escape(a["mensaje"])}</span>{ub}</div>'
+                f'{pista_html}</div>', unsafe_allow_html=True,
             )
     st.download_button("⬇ Descargar informe (.txt)", informe_en_texto(nombre, informe),
                        f"informe_{nombre}.txt", "text/plain", key="dl_informe")
+
+
+COMO_ARREGLARLO = {
+    "ref_desordenada": "Ordena la lista de la A a la Z por el apellido del primer autor.",
+    "ref_sin_cita": "Cita esa fuente en el texto o quítala de la lista de referencias.",
+    "cita_sin_referencia": "Agrega la referencia completa al final del trabajo.",
+    "ref_sin_anio": "Agrega el año de publicación, o escribe (s. f.) si no tiene.",
+    "ref_sin_doi": "Si la fuente tiene DOI, agrégalo en formato https://doi.org/…",
+    "ref_sin_punto_final": "Termina la referencia con punto (salvo que acabe en URL o DOI).",
+    "ref_duplicada": "Deja una sola copia de la referencia repetida.",
+    "falta_resumen": "Agrega una sección «Resumen» de 150 a 250 palabras.",
+    "falta_referencias": "Agrega una sección «Referencias» al final.",
+    "resumen_longitud": "Ajusta el resumen a un solo párrafo de 150 a 250 palabras.",
+    "titulos_saltados": "No saltes niveles: después de un nivel 1 va un nivel 2, no un nivel 3.",
+    "cita_larga_sin_bloque": "Las citas de 40 palabras o más van en bloque, con sangría y sin comillas.",
+    "parrafo_muy_largo": "Divide el párrafo en dos o más ideas.",
+    "ampersand_en_espanol": "En español usa «y» en lugar de «&» dentro del texto.",
+    "espacios_dobles": "Deja un solo espacio entre palabras.",
+}
 
 
 def _lista_citas(titulo: str, items: list[dict], vacio: str, referencia: bool) -> None:
@@ -483,7 +505,7 @@ def _lista_citas(titulo: str, items: list[dict], vacio: str, referencia: bool) -
 def _mostrar_citas(res: dict) -> None:
     n_c, n_r = len(res["citas"]), len(res["referencias"])
     st.markdown(
-        '<div class="contadores">'
+        '<div class="contadores c4">'
         f'<div class="contador"><b>{n_c}</b><span>Citas en el texto</span></div>'
         f'<div class="contador"><b>{n_r}</b><span>Referencias</span></div>'
         f'<div class="contador c-error"><b>{len(res["citas_sin_referencia"])}</b>'
@@ -669,10 +691,13 @@ def _referencias_a_mano() -> None:
             placeholder="García, Luis M.\nLópez, Ana",
         ))
     datos["anio"] = st.text_input("Año (vacío = s. f.)", key=f"ref_y_{tipo}").strip()
-    columnas = st.columns(2)
-    for n, (campo, etiqueta) in enumerate(_CAMPOS_REF[tipo]):
-        with columnas[n % 2]:
-            datos[campo] = st.text_input(etiqueta, key=f"ref_{tipo}_{campo}").strip()
+    campos = _CAMPOS_REF[tipo]
+    for inicio in range(0, len(campos), 2):
+        columnas = st.columns(2)
+        for col, (campo, etiqueta) in zip(columnas, campos[inicio:inicio + 2]):
+            with col:
+                datos[campo] = st.text_input(etiqueta, key=f"ref_{tipo}_{campo}").strip()
+    st.caption("* obligatorio. Lo demás es opcional: si falta algo, te avisaré en la lista.")
     datos = {c: v for c, v in datos.items() if v}
     if st.button("Agregar a mi lista", type="primary", key="ref_add"):
         try:
@@ -729,7 +754,7 @@ def pantalla_referencias(h: Herramienta) -> None:
         st.markdown('<div class="paso">2 · Tu lista de referencias</div>', unsafe_allow_html=True)
         items = ordenar_items(st.session_state.get("refs", []))
         if not items:
-            st.markdown('<div class="vacio-lista">Aún no hay referencias.<br>Agrega la primera a la izquierda.</div>',
+            st.markdown('<div class="vacio-lista">Aún no hay referencias.<br>Agrega la primera con el formulario.</div>',
                         unsafe_allow_html=True)
             return
         for i, item in enumerate(items):
